@@ -1,5 +1,5 @@
 import React, {useEffect, useCallback, useMemo} from 'react';
-import {Dimensions, StyleSheet} from 'react-native';
+import {useWindowDimensions, StyleSheet} from 'react-native';
 import {Gesture, GestureDetector} from 'react-native-gesture-handler';
 import Animated, {
   useSharedValue,
@@ -8,7 +8,6 @@ import Animated, {
   runOnJS,
 } from 'react-native-reanimated';
 
-const {width: SCREEN_WIDTH, height: SCREEN_HEIGHT} = Dimensions.get('window');
 const MAX_SCALE = 5;
 
 interface ZoomableViewProps {
@@ -26,6 +25,7 @@ export function ZoomableView({
   onZoomChange,
   isActive = true,
 }: ZoomableViewProps) {
+  const {width,height} = useWindowDimensions();
   const scale = useSharedValue(1);
   const savedScale = useSharedValue(1);
   const translateX = useSharedValue(0);
@@ -64,8 +64,8 @@ export function ZoomableView({
           savedScale.value = scale.value;
           savedTranslateX.value = translateX.value;
           savedTranslateY.value = translateY.value;
-          focalXStart.value = event.focalX - SCREEN_WIDTH / 2;
-          focalYStart.value = event.focalY - SCREEN_HEIGHT / 2;
+          focalXStart.value = event.focalX - width / 2;
+          focalYStart.value = event.focalY - height / 2;
           runOnJS(notifyZoom)(true);
         })
         .onUpdate(event => {
@@ -97,7 +97,7 @@ export function ZoomableView({
             runOnJS(notifyZoom)(scale.value > 1.05);
           }
         }),
-    [notifyZoom],
+    [notifyZoom,width,height,focalXStart,focalYStart,savedScale,savedTranslateX,savedTranslateY,scale,translateX,translateY],
   );
 
   const panGesture = useMemo(
@@ -131,8 +131,8 @@ export function ZoomableView({
         .onEnd(() => {
           'worklet';
           // Clamp to bounds
-          const maxX = (SCREEN_WIDTH * (scale.value - 1)) / 2;
-          const maxY = (SCREEN_HEIGHT * (scale.value - 1)) / 2;
+          const maxX = (width * (scale.value - 1)) / 2;
+          const maxY = (height * (scale.value - 1)) / 2;
 
           let clampedX = translateX.value;
           let clampedY = translateY.value;
@@ -149,7 +149,7 @@ export function ZoomableView({
           savedTranslateX.value = translateX.value;
           savedTranslateY.value = translateY.value;
         }),
-    [],
+    [width,height,savedTranslateX,savedTranslateY,scale,translateX,translateY],
   );
 
   const gesture = useMemo(() => {
@@ -172,14 +172,14 @@ export function ZoomableView({
           } else {
             // Zoom in centered on tap point
             const targetScale = 2.5;
-            const fx = event.x - SCREEN_WIDTH / 2;
-            const fy = event.y - SCREEN_HEIGHT / 2;
+            const fx = event.x - width / 2;
+            const fy = event.y - height / 2;
             // Center the tapped point on screen
             let tx = -(fx * targetScale);
             let ty = -(fy * targetScale);
             // Clamp
-            const maxTx = (SCREEN_WIDTH * (targetScale - 1)) / 2;
-            const maxTy = (SCREEN_HEIGHT * (targetScale - 1)) / 2;
+            const maxTx = (width * (targetScale - 1)) / 2;
+            const maxTy = (height * (targetScale - 1)) / 2;
             tx = Math.max(-maxTx, Math.min(maxTx, tx));
             ty = Math.max(-maxTy, Math.min(maxTy, ty));
 
@@ -205,7 +205,7 @@ export function ZoomableView({
     }
 
     return zoomPan;
-  }, [pinchGesture, panGesture, onTap, notifyZoom]);
+  }, [pinchGesture, panGesture, onTap, notifyZoom,width,height,savedScale,savedTranslateX,savedTranslateY,scale,translateX,translateY]);
 
   const animatedStyle = useAnimatedStyle(() => ({
     transform: [
@@ -226,8 +226,8 @@ export function ZoomableView({
 
 const styles = StyleSheet.create({
   container: {
-    width: SCREEN_WIDTH,
-    height: SCREEN_HEIGHT,
+    width: '100%',
+    height: '100%',
     justifyContent: 'center',
     alignItems: 'center',
   },

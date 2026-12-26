@@ -1,7 +1,7 @@
 import React, {useState} from 'react';
 import {StyleSheet, Text, View, Alert} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
-import {colors, fontFamily} from '../../../core/theme';
+import {spacing, colors, fontFamily} from '../../../core/theme';
 import {Button, Input, Header} from '../../../core/components';
 import {useGmailStore} from '../store/useGmailStore';
 
@@ -20,7 +20,7 @@ export function AddPlatformScreen() {
     try {
       await addPlatformToAll(name);
       navigation.goBack();
-    } catch (e: any) {
+    } catch {
       Alert.alert('Error', 'Error al agregar la plataforma');
     } finally {
       setLoading(false);
@@ -33,7 +33,7 @@ export function AddPlatformScreen() {
 
       <View style={styles.content}>
         <Text style={styles.hint}>
-          Esta plataforma se agregará como chip a todas las cuentas Gmail existentes.
+          Se agregará como pendiente en las cuentas que todavía no la tengan.
         </Text>
 
         <Text style={styles.label}>Nombre de la plataforma</Text>
@@ -45,12 +45,12 @@ export function AddPlatformScreen() {
         />
 
         <Button
-          title="Añadir a todos"
+          title="Agregar a todas las cuentas"
           onPress={handleAdd}
           icon="add-box"
           loading={loading}
           fullWidth
-          style={{marginTop: 32}}
+          style={{marginTop: spacing['3xl']}}
         />
       </View>
     </View>

@@ -1,4 +1,4 @@
-import React, {useState, useCallback, useRef} from 'react';
+import React, {useState, useCallback} from 'react';
 import {
   StyleSheet,
   Text,
@@ -7,36 +7,31 @@ import {
   ScrollView,
   Switch,
   Modal,
-  TextInput,
   Alert,
 } from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {useFocusEffect} from '@react-navigation/native';
+import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
+import type {RootStackParamList} from '../../../app/navigation/types';
+import {useNavigation,useFocusEffect} from '@react-navigation/native';
 import {colors, typography, fontFamily, borderRadius} from '../../../core/theme';
-import {Icon} from '../../../core/components';
+import {Icon,PinLock} from '../../../core/components';
 import {useSettings} from '../hooks/useSettings';
 
 type ExpandedSection = 'apariencia' | 'datos' | 'acerca' | null;
 
 export function SettingsScreen() {
   const insets = useSafeAreaInsets();
+  const navigation=useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const {
     storageStats,
     hasPin,
     notificationsEnabled,
     load,
     toggleNotifications,
-    verifyPin,
-    changePin,
-    removePin,
   } = useSettings();
 
   const [expanded, setExpanded] = useState<ExpandedSection>(null);
-  const [pinModalVisible, setPinModalVisible] = useState(false);
-  const [pinStep, setPinStep] = useState<'verify' | 'new' | 'confirm'>('verify');
-  const [pinDigits, setPinDigits] = useState(['', '', '', '']);
-  const [newPinBuffer, setNewPinBuffer] = useState('');
-  const pinInputs = useRef<(TextInput | null)[]>([]);
+  const [pinAction,setPinAction]=useState<'change'|'remove'|null>(null);
 
   useFocusEffect(
     useCallback(() => {
@@ -48,127 +43,25 @@ export function SettingsScreen() {
     setExpanded(prev => (prev === section ? null : section));
   };
 
-  // --- PIN Modal Logic ---
+  function openPinModal() {
+    if(!hasPin) return setPinAction('change');
+    Alert.alert('Seguridad', 'El PIN protege tus datos privados.', [
+      {text:'Cancelar',style:'cancel'},
+      {text:'Eliminar PIN',style:'destructive',onPress:()=>setPinAction('remove')},
+      {text:'Cambiar PIN',onPress:()=>setPinAction('change')},
+    ]);
+  }
 
-  const openPinModal = () => {
-    if (hasPin) {
-      setPinStep('verify');
-    } else {
-      setPinStep('new');
-    }
-    setPinDigits(['', '', '', '']);
-    setNewPinBuffer('');
-    setPinModalVisible(true);
-  };
-
-  const closePinModal = () => {
-    setPinModalVisible(false);
-    setPinDigits(['', '', '', '']);
-    setNewPinBuffer('');
-  };
-
-  const handlePinChange = async (value: string, index: number) => {
-    if (value.length > 1) {
-      return;
-    }
-    const newDigits = [...pinDigits];
-    newDigits[index] = value;
-    setPinDigits(newDigits);
-
-    if (value && index < 3) {
-      pinInputs.current[index + 1]?.focus();
-    }
-
-    if (index === 3 && value) {
-      const fullPin = newDigits.join('');
-
-      if (pinStep === 'verify') {
-        const valid = await verifyPin(fullPin);
-        if (valid) {
-          Alert.alert(
-            'PIN verificado',
-            '¿Qué querés hacer?',
-            [
-              {
-                text: 'Cambiar PIN',
-                onPress: () => {
-                  setPinStep('new');
-                  setPinDigits(['', '', '', '']);
-                  setTimeout(() => pinInputs.current[0]?.focus(), 100);
-                },
-              },
-              {
-                text: 'Eliminar PIN',
-                style: 'destructive',
-                onPress: async () => {
-                  await removePin();
-                  closePinModal();
-                  Alert.alert('Listo', 'PIN eliminado correctamente.');
-                },
-              },
-              {text: 'Cancelar', style: 'cancel', onPress: closePinModal},
-            ],
-          );
-        } else {
-          Alert.alert('PIN incorrecto', 'Intentá de nuevo.');
-          setPinDigits(['', '', '', '']);
-          setTimeout(() => pinInputs.current[0]?.focus(), 100);
-        }
-      } else if (pinStep === 'new') {
-        setNewPinBuffer(fullPin);
-        setPinStep('confirm');
-        setPinDigits(['', '', '', '']);
-        setTimeout(() => pinInputs.current[0]?.focus(), 100);
-      } else if (pinStep === 'confirm') {
-        if (fullPin === newPinBuffer) {
-          await changePin(fullPin);
-          closePinModal();
-          Alert.alert('Listo', 'PIN actualizado correctamente.');
-        } else {
-          Alert.alert('No coinciden', 'Los PINs no coinciden. Empezá de nuevo.');
-          setPinStep('new');
-          setNewPinBuffer('');
-          setPinDigits(['', '', '', '']);
-          setTimeout(() => pinInputs.current[0]?.focus(), 100);
-        }
-      }
-    }
-  };
-
-  const handlePinKeyPress = (e: any, index: number) => {
-    if (e.nativeEvent.key === 'Backspace' && !pinDigits[index] && index > 0) {
-      pinInputs.current[index - 1]?.focus();
-      const newDigits = [...pinDigits];
-      newDigits[index - 1] = '';
-      setPinDigits(newDigits);
-    }
-  };
-
-  const getPinTitle = () => {
-    if (pinStep === 'verify') {
-      return 'Ingresá tu PIN actual';
-    }
-    if (pinStep === 'new') {
-      return hasPin ? 'Ingresá el nuevo PIN' : 'Creá un PIN';
-    }
-    return 'Confirmá el PIN';
-  };
-
-  const getPinSubtitle = () => {
-    if (pinStep === 'verify') {
-      return 'Verificá tu identidad';
-    }
-    if (pinStep === 'new') {
-      return '4 dígitos para proteger la bóveda';
-    }
-    return 'Repetí los 4 dígitos';
-  };
+  function completed() {
+    setPinAction(null);
+    load();
+    Alert.alert(pinAction==='remove'?'PIN eliminado':'PIN guardado');
+  }
 
   return (
     <ScrollView
       style={styles.container}
-      contentContainerStyle={[styles.content, {paddingTop: insets.top + 16}]}>
-      <Text style={styles.title}>Configuración</Text>
+      contentContainerStyle={[styles.content, {paddingBottom: insets.bottom + 24}]}>
 
       <View style={styles.list}>
         {/* 1. Apariencia */}
@@ -180,7 +73,7 @@ export function SettingsScreen() {
           </View>
           <View style={styles.itemInfo}>
             <Text style={styles.itemLabel}>Apariencia</Text>
-            <Text style={styles.itemDesc}>Dark mode</Text>
+            <Text style={styles.itemDesc}>Eclipse · Modo oscuro</Text>
           </View>
           <Icon
             name={expanded === 'apariencia' ? 'expand-less' : 'chevron-right'}
@@ -193,8 +86,7 @@ export function SettingsScreen() {
             <View style={styles.infoRow}>
               <Icon name="dark-mode" size={18} color={colors.primary} />
               <Text style={styles.infoText}>
-                Aureus usa exclusivamente modo oscuro para una mejor experiencia
-                visual y ahorro de batería.
+                Fondo azul noche, acentos lavanda y tipografía DM Sans.
               </Text>
             </View>
           </View>
@@ -216,7 +108,7 @@ export function SettingsScreen() {
             onValueChange={toggleNotifications}
             trackColor={{
               false: colors.neutralDark,
-              true: 'rgba(232, 186, 48, 0.4)',
+              true: 'rgba(191, 203, 255, 0.4)',
             }}
             thumbColor={notificationsEnabled ? colors.primary : colors.textMuted}
           />
@@ -230,8 +122,19 @@ export function SettingsScreen() {
           <View style={styles.itemInfo}>
             <Text style={styles.itemLabel}>Seguridad</Text>
             <Text style={styles.itemDesc}>
-              {hasPin ? 'PIN configurado' : 'Sin PIN — Configurar'}
+              {hasPin ? 'PIN configurado' : 'Configurar PIN'}
             </Text>
+          </View>
+          <Icon name="chevron-right" size={20} color={colors.textMuted} />
+        </Pressable>
+
+        <Pressable style={styles.item} onPress={()=>navigation.navigate('Backup')}>
+          <View style={styles.itemIcon}>
+            <Icon name="shield" size={22} color={colors.primary} />
+          </View>
+          <View style={styles.itemInfo}>
+            <Text style={styles.itemLabel}>Copia local</Text>
+            <Text style={styles.itemDesc}>Guardar un ZIP cifrado</Text>
           </View>
           <Icon name="chevron-right" size={20} color={colors.textMuted} />
         </Pressable>
@@ -263,7 +166,7 @@ export function SettingsScreen() {
             <View style={styles.statsGrid}>
               <StatRow
                 icon="content-paste"
-                label="Clipboard"
+                label="Clipboard público"
                 value={`${storageStats.clipboardLinks} items · ${storageStats.clipboardFolders} carpetas · ${storageStats.clipboardTags} tags`}
               />
               <StatRow
@@ -285,11 +188,6 @@ export function SettingsScreen() {
                 icon="image-search"
                 label="Buscador"
                 value={`${storageStats.sourceSearches} búsquedas · ${storageStats.sourceResults} resultados`}
-              />
-              <StatRow
-                icon="photo-library"
-                label="Galería"
-                value={`${storageStats.galleryMedia} archivos · ${storageStats.galleryFolders} carpetas`}
               />
               <StatRow
                 icon="radar"
@@ -315,7 +213,7 @@ export function SettingsScreen() {
           </View>
           <View style={styles.itemInfo}>
             <Text style={styles.itemLabel}>Acerca de</Text>
-            <Text style={styles.itemDesc}>Aureus v0.1.0</Text>
+            <Text style={styles.itemDesc}>Aureus · Eclipse</Text>
           </View>
           <Icon
             name={expanded === 'acerca' ? 'expand-less' : 'chevron-right'}
@@ -327,11 +225,10 @@ export function SettingsScreen() {
           <View style={styles.expandedContent}>
             <View style={styles.aboutHeader}>
               <Text style={styles.aboutAppName}>AUREUS</Text>
-              <Text style={styles.aboutVersion}>v0.1.0</Text>
+              <Text style={styles.aboutVersion}>Eclipse</Text>
             </View>
             <Text style={styles.aboutDesc}>
-              Super app personal modular para Android. Hub central con
-              mini-apps que se agregan según necesidad.
+              Tus cuentas, notas y herramientas en un solo lugar.
             </Text>
             <View style={styles.aboutDetails}>
               <AboutRow label="Plataforma" value="Android" />
@@ -343,44 +240,9 @@ export function SettingsScreen() {
         )}
       </View>
 
-      <View style={{height: 100}} />
-
-      {/* PIN Modal */}
-      <Modal visible={pinModalVisible} transparent animationType="fade">
-        <View style={styles.overlay}>
-          <View style={styles.modal}>
-            <Pressable style={styles.closeBtn} onPress={closePinModal}>
-              <Icon name="close" size={20} color={colors.textMuted} />
-            </Pressable>
-
-            <View style={styles.lockIconWrap}>
-              <Icon name="lock" size={32} color={colors.primary} />
-            </View>
-
-            <Text style={styles.modalTitle}>{getPinTitle()}</Text>
-            <Text style={styles.modalSubtitle}>{getPinSubtitle()}</Text>
-
-            <View style={styles.pinRow}>
-              {pinDigits.map((digit, i) => (
-                <TextInput
-                  key={`${pinStep}-${i}`}
-                  ref={ref => {
-                    pinInputs.current[i] = ref;
-                  }}
-                  style={[styles.pinInput, digit ? styles.pinInputFilled : null]}
-                  value={digit}
-                  onChangeText={v => handlePinChange(v, i)}
-                  onKeyPress={e => handlePinKeyPress(e, i)}
-                  keyboardType="number-pad"
-                  maxLength={1}
-                  secureTextEntry
-                  autoFocus={i === 0}
-                />
-              ))}
-            </View>
-          </View>
-        </View>
-      </Modal>
+      {pinAction && <Modal visible statusBarTranslucent navigationBarTranslucent onRequestClose={()=>setPinAction(null)}>
+        <PinLock action={pinAction} onExit={()=>setPinAction(null)} onUnlock={completed}/>
+      </Modal>}
     </ScrollView>
   );
 }
@@ -418,6 +280,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.backgroundDark,
   },
   content: {
+    paddingTop: 16,
     paddingHorizontal: 24,
   },
   title: {
@@ -486,7 +349,7 @@ const styles = StyleSheet.create({
     fontFamily: fontFamily.bold,
     fontSize: 11,
     letterSpacing: 2,
-    color: 'rgba(232, 186, 48, 0.6)',
+    color: 'rgba(191, 203, 255, 0.6)',
     textTransform: 'uppercase',
     marginBottom: 12,
   },
@@ -571,67 +434,5 @@ const styles = StyleSheet.create({
     fontFamily: fontFamily.semiBold,
     fontSize: 13,
     color: colors.textPrimary,
-  },
-
-  // PIN Modal
-  overlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.7)',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  modal: {
-    backgroundColor: colors.cardDark,
-    borderRadius: borderRadius.xl,
-    padding: 32,
-    width: '85%',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: colors.borderGold,
-  },
-  closeBtn: {
-    position: 'absolute',
-    top: 16,
-    right: 16,
-  },
-  lockIconWrap: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: colors.primaryLight,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 16,
-  },
-  modalTitle: {
-    ...typography.h3,
-    color: colors.textPrimary,
-    marginBottom: 4,
-  },
-  modalSubtitle: {
-    fontFamily: fontFamily.regular,
-    fontSize: 14,
-    color: colors.textMuted,
-    marginBottom: 32,
-  },
-  pinRow: {
-    flexDirection: 'row',
-    gap: 16,
-  },
-  pinInput: {
-    width: 52,
-    height: 56,
-    borderRadius: borderRadius.md,
-    borderWidth: 2,
-    borderColor: colors.borderGold,
-    backgroundColor: colors.surfaceDark,
-    color: colors.textPrimary,
-    fontSize: 24,
-    fontFamily: fontFamily.bold,
-    textAlign: 'center',
-  },
-  pinInputFilled: {
-    borderColor: colors.primary,
-    backgroundColor: colors.primaryLight,
   },
 });

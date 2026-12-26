@@ -2,15 +2,17 @@
 
     <!-- Base application theme. -->
     <style name="AppTheme" parent="Theme.AppCompat.DayNight.NoActionBar">
-        <!-- Customize your theme here. -->
+        <item name="android:windowBackground">#10121c</item>
+        <item name="android:colorAccent">#bfcbff</item>
+        <item name="android:navigationBarColor">#10121c</item>
         <item name="android:editTextBackground">@drawable/rn_edit_text_material</item>
     </style>
 
     <style name="WidgetConfigTheme" parent="Theme.AppCompat.NoActionBar">
-        <item name="android:windowBackground">#1a1812</item>
-        <item name="android:colorPrimary">#e8ba30</item>
-        <item name="android:colorAccent">#e8ba30</item>
-        <item name="android:textColor">#f1f5f9</item>
+        <item name="android:windowBackground">#10121c</item>
+        <item name="android:colorPrimary">#bfcbff</item>
+        <item name="android:colorAccent">#bfcbff</item>
+        <item name="android:textColor">#f5f5fc</item>
     </style>
 
 </resources>

@@ -30,6 +30,7 @@ export interface AccountPlatform {
 }
 
 export interface GmailAccountWithPlatforms extends GmailAccount {
+  label: string;
   platforms: AccountPlatform[];
   pendingCount: number;
   createdCount: number;
@@ -71,6 +72,7 @@ export interface ClipboardLink {
   folder_name?: string;
   category_name?: string;
   tags?: ClipboardTag[];
+  pinned?: boolean;
 }
 
 export interface ClipboardTag {

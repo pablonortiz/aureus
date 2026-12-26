@@ -1,9 +1,9 @@
-import React, {useState, useEffect, useCallback} from 'react';
+import React, {useState, useEffect, useCallback, useRef} from 'react';
 import {StyleSheet, Text, View, Alert, ScrollView, Pressable, TextInput} from 'react-native';
 import {useNavigation, useRoute} from '@react-navigation/native';
 import type {RouteProp} from '@react-navigation/native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {colors, fontFamily, borderRadius} from '../../../core/theme';
+import {spacing, colors, fontFamily, borderRadius} from '../../../core/theme';
 import {Button, Input, Header, Icon} from '../../../core/components';
 import {useFinanceStore} from '../store/useFinanceStore';
 import type {RootStackParamList} from '../../../app/navigation/types';
@@ -60,6 +60,7 @@ export function AddRecurringScreen() {
   const isEditing = !!editId;
   const existing = isEditing ? recurring.find(r => r.id === editId) : null;
 
+  const initialized = useRef(existing?.id);
   const defaultFreq = route.params?.defaultFrequency || 'monthly';
 
   const [frequency, setFrequency] = useState<Frequency>(
@@ -103,7 +104,8 @@ export function AddRecurringScreen() {
 
   // Re-populate when existing data loads
   useEffect(() => {
-    if (existing && !title) {
+    if (existing && initialized.current !== existing.id) {
+      initialized.current = existing.id;
       setFrequency((existing.frequency as Frequency) || 'monthly');
       setTitle(existing.title);
       setRawAmount(amountToRaw(existing.amount));
@@ -279,7 +281,7 @@ export function AddRecurringScreen() {
         <Text style={styles.label}>Título</Text>
         <Input placeholder="Ej: Netflix, Gimnasio" value={title} onChangeText={setTitle} />
 
-        <Text style={[styles.label, {marginTop: 20}]}>Monto ({amountPrefix})</Text>
+        <Text style={[styles.label, {marginTop: spacing.xl}]}>Monto ({amountPrefix})</Text>
         <View style={[
           styles.amountContainer,
           currency === 'USD' && styles.amountContainerUsd,
@@ -300,7 +302,7 @@ export function AddRecurringScreen() {
           />
         </View>
 
-        <Text style={[styles.label, {marginTop: 20}]}>
+        <Text style={[styles.label, {marginTop: spacing.xl}]}>
           Día del mes (1-31)
         </Text>
         <View style={styles.dayContainer}>
@@ -319,7 +321,7 @@ export function AddRecurringScreen() {
         {/* Installment-specific fields */}
         {frequency === 'installment' && (
           <>
-            <Text style={[styles.label, {marginTop: 20}]}>Cantidad de cuotas</Text>
+            <Text style={[styles.label, {marginTop: spacing.xl}]}>Cantidad de cuotas</Text>
             <View style={styles.dayContainer}>
               <Icon name="format-list-numbered" size={20} color={colors.primary} />
               <TextInput
@@ -333,9 +335,9 @@ export function AddRecurringScreen() {
               />
             </View>
 
-            <Text style={[styles.label, {marginTop: 20}]}>Mes y año de inicio</Text>
+            <Text style={[styles.label, {marginTop: spacing.xl}]}>Mes y año de inicio</Text>
             <View style={styles.startRow}>
-              <View style={[styles.dayContainer, {flex: 1}]}>
+              <View style={[styles.dayContainer, styles.dateField]}>
                 <TextInput
                   style={styles.dayInput}
                   placeholder="Mes (1-12)"
@@ -346,7 +348,7 @@ export function AddRecurringScreen() {
                   maxLength={2}
                 />
               </View>
-              <View style={[styles.dayContainer, {flex: 1}]}>
+              <View style={[styles.dayContainer, styles.dateField]}>
                 <TextInput
                   style={styles.dayInput}
                   placeholder="Año"
@@ -369,7 +371,7 @@ export function AddRecurringScreen() {
         {/* Annual-specific fields */}
         {frequency === 'annual' && (
           <>
-            <Text style={[styles.label, {marginTop: 20}]}>Mes del año (1-12)</Text>
+            <Text style={[styles.label, {marginTop: spacing.xl}]}>Mes del año (1-12)</Text>
             <View style={styles.dayContainer}>
               <Icon name="event" size={20} color={colors.primary} />
               <TextInput
@@ -390,7 +392,7 @@ export function AddRecurringScreen() {
           </>
         )}
 
-        <Text style={[styles.label, {marginTop: 20}]}>
+        <Text style={[styles.label, {marginTop: spacing.xl}]}>
           Categorías{selectedCategories.length > 0 ? ` (${selectedCategories.length})` : ''}
         </Text>
         <View style={styles.catGrid}>
@@ -439,7 +441,7 @@ export function AddRecurringScreen() {
           icon="save"
           loading={loading}
           fullWidth
-          style={{marginTop: 32}}
+          style={{marginTop: spacing['3xl']}}
         />
       </ScrollView>
     </View>
@@ -550,6 +552,7 @@ const styles = StyleSheet.create({
     color: colors.textPrimary,
     padding: 0,
   },
+  dateField: {flex: 1},
   dayContainer: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -592,7 +595,7 @@ const styles = StyleSheet.create({
     borderRadius: borderRadius.full,
     backgroundColor: colors.primaryLight,
     borderWidth: 1,
-    borderColor: 'rgba(232, 186, 48, 0.2)',
+    borderColor: 'rgba(191, 203, 255, 0.2)',
   },
   catOptionText: {
     fontFamily: fontFamily.medium,

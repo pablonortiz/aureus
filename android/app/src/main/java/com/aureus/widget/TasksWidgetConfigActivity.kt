@@ -40,10 +40,10 @@ class TasksWidgetConfigActivity : Activity() {
     }
 
     private fun buildUI() {
-        val bgColor = Color.parseColor("#1a1812")
-        val surfaceColor = Color.parseColor("#26241c")
-        val goldColor = Color.parseColor("#e8ba30")
-        val textColor = Color.parseColor("#f1f5f9")
+        val bgColor = Color.parseColor("#10121c")
+        val surfaceColor = Color.parseColor("#1a1d2a")
+        val accentColor = Color.parseColor("#bfcbff")
+        val textColor = Color.parseColor("#f5f5fc")
         val textSecondary = Color.parseColor("#94a3b8")
 
         val root = LinearLayout(this).apply {
@@ -55,7 +55,7 @@ class TasksWidgetConfigActivity : Activity() {
         // Title
         val title = TextView(this).apply {
             text = "AUREUS TASKS"
-            setTextColor(goldColor)
+            setTextColor(accentColor)
             textSize = 20f
             gravity = Gravity.CENTER
             setPadding(0, 0, 0, 8)
@@ -153,7 +153,7 @@ class TasksWidgetConfigActivity : Activity() {
         val confirmBtn = Button(this).apply {
             text = "CONFIRMAR"
             setTextColor(bgColor)
-            setBackgroundColor(goldColor)
+            setBackgroundColor(accentColor)
             setPadding(0, 24, 0, 24)
             setOnClickListener {
                 saveConfig()

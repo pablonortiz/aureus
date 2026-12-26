@@ -179,14 +179,14 @@ export function useRecentActivity(limit = 6) {
 
       // Gmail: recent accounts
       const gmailResult = await db.execute(
-        `SELECT id, email_prefix, created_at FROM gmail_accounts
+        `SELECT id, created_at FROM gmail_accounts
          ORDER BY created_at DESC LIMIT ?`,
         [limit],
       );
       for (const row of gmailResult.rows) {
         items.push({
           id: `gmail-${row.id}`,
-          title: `${row.email_prefix}@gmail.com`,
+          title: 'Cuenta de Gmail',
           module: 'Gmail',
           icon: 'email',
           status: 'Agregada',

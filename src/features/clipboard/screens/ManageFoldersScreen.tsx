@@ -361,7 +361,7 @@ const styles = StyleSheet.create({
     fontFamily: fontFamily.bold,
     fontSize: 12,
     letterSpacing: 2,
-    color: 'rgba(232, 186, 48, 0.6)',
+    color: 'rgba(191, 203, 255, 0.6)',
     textTransform: 'uppercase',
     marginBottom: 4,
   },

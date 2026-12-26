@@ -8,7 +8,6 @@ export interface ProfileStats {
   monthExpenses: number;
   tasksCompletedToday: number;
   searches: number;
-  galleryItems: number;
   radarSearches: number;
   pendingTasks: number;
 }
@@ -23,13 +22,12 @@ export interface UsageSummary {
 
 export function useProfileStats() {
   const [stats, setStats] = useState<ProfileStats>({
-    modules: 9,
+    modules: 8,
     links: 0,
     accounts: 0,
     monthExpenses: 0,
     tasksCompletedToday: 0,
     searches: 0,
-    galleryItems: 0,
     radarSearches: 0,
     pendingTasks: 0,
   });
@@ -49,7 +47,7 @@ export function useProfileStats() {
 
       // --- Stats ---
       const linksResult = await db.execute(
-        'SELECT COUNT(*) as count FROM clipboard_links',
+        'SELECT COUNT(*) as count FROM clipboard_links WHERE is_private = 0',
       );
       const linksCount = (linksResult.rows[0].count as number) || 0;
 
@@ -88,12 +86,6 @@ export function useProfileStats() {
       );
       const searchesCount = (searchesResult.rows[0].count as number) || 0;
 
-      // Gallery items
-      const galleryResult = await db.execute(
-        'SELECT COUNT(*) as count FROM gallery_media WHERE trashed_at IS NULL',
-      );
-      const galleryCount = (galleryResult.rows[0].count as number) || 0;
-
       // Radar searches
       const radarResult = await db.execute(
         'SELECT COUNT(*) as count FROM radar_searches',
@@ -107,13 +99,12 @@ export function useProfileStats() {
       const pendingTasksCount = (pendingTasksResult.rows[0].count as number) || 0;
 
       setStats({
-        modules: 9,
+        modules: 8,
         links: linksCount,
         accounts: accountsCount,
         monthExpenses,
         tasksCompletedToday: tasksToday,
         searches: searchesCount,
-        galleryItems: galleryCount,
         radarSearches: radarCount,
         pendingTasks: pendingTasksCount,
       });
@@ -142,7 +133,7 @@ export function useProfileStats() {
       const mondayStr = monday.toISOString().split('T')[0];
 
       const weekLinks = await db.execute(
-        'SELECT COUNT(*) as count FROM clipboard_links WHERE created_at >= ?',
+        'SELECT COUNT(*) as count FROM clipboard_links WHERE is_private = 0 AND created_at >= ?',
         [mondayStr],
       );
       const weekTx = await db.execute(
@@ -153,10 +144,6 @@ export function useProfileStats() {
         'SELECT COUNT(*) as count FROM source_finder_searches WHERE created_at >= ?',
         [mondayStr],
       );
-      const weekGallery = await db.execute(
-        'SELECT COUNT(*) as count FROM gallery_media WHERE created_at >= ?',
-        [mondayStr],
-      );
       const weekRadar = await db.execute(
         'SELECT COUNT(*) as count FROM radar_searches WHERE created_at >= ?',
         [mondayStr],
@@ -165,7 +152,6 @@ export function useProfileStats() {
         ((weekLinks.rows[0].count as number) || 0) +
         ((weekTx.rows[0].count as number) || 0) +
         ((weekSearches.rows[0].count as number) || 0) +
-        ((weekGallery.rows[0].count as number) || 0) +
         ((weekRadar.rows[0].count as number) || 0);
 
       // Streak: consecutive days with any activity (going backwards from today)
@@ -179,18 +165,16 @@ export function useProfileStats() {
 
         const dayActivity = await db.execute(
           `SELECT
-            (SELECT COUNT(*) FROM clipboard_links WHERE created_at >= ? AND created_at < ?) +
+            (SELECT COUNT(*) FROM clipboard_links WHERE is_private = 0 AND created_at >= ? AND created_at < ?) +
             (SELECT COUNT(*) FROM finance_transactions WHERE created_at >= ? AND created_at < ?) +
             (SELECT COUNT(*) FROM focus_sessions WHERE created_at >= ? AND created_at < ?) +
             (SELECT COUNT(*) FROM focus_tasks WHERE created_at >= ? AND created_at < ?) +
             (SELECT COUNT(*) FROM gmail_accounts WHERE created_at >= ? AND created_at < ?) +
             (SELECT COUNT(*) FROM source_finder_searches WHERE created_at >= ? AND created_at < ?) +
-            (SELECT COUNT(*) FROM gallery_media WHERE created_at >= ? AND created_at < ?) +
             (SELECT COUNT(*) FROM radar_searches WHERE created_at >= ? AND created_at < ?) +
             (SELECT COUNT(*) FROM tasks WHERE created_at >= ? AND created_at < ?)
             as total`,
           [
-            dateStr, nextDateStr,
             dateStr, nextDateStr,
             dateStr, nextDateStr,
             dateStr, nextDateStr,

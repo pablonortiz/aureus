@@ -1,183 +1,160 @@
 import React from 'react';
-import {
-  StyleSheet,
-  Text,
-  View,
-  Pressable,
-  Alert,
-  Clipboard,
-  ToastAndroid,
-} from 'react-native';
-import {colors, borderRadius, fontFamily} from '../../../core/theme';
-import {Icon} from '../../../core/components';
-import type {
-  AccountPlatform,
-  GmailAccountWithPlatforms,
-} from '../../../core/types';
-import {useGmailStore} from '../store/useGmailStore';
-import {nextPlatformStatus} from '../utils/platformStatus';
-import {PlatformChip, AddPlatformChip} from './PlatformChip';
-import {StatusCounters} from './StatusCounters';
+import {Image, Pressable, StyleSheet, Text, View} from 'react-native';
+import Feather from 'react-native-vector-icons/Feather';
+import {copyText} from '../../../core/utils/copyText';
+import {colors, fontFamily} from '../../../core/theme';
+import type {GmailAccountWithPlatforms} from '../../../core/types';
+import {accountEmail} from '../utils/accountSearch';
+import {statusCountLabel} from '../utils/platformStatus';
 
-interface GmailCardProps {
-  account: GmailAccountWithPlatforms;
-  onPlatformLongPress: (platform: AccountPlatform) => void;
-  onAddPlatform: () => void;
+const covers = [
+  require('../../../assets/images/eclipse.jpg'),
+  require('../../../assets/images/arch.jpg'),
+  require('../../../assets/images/road.jpg'),
+];
+
+function summary(account: GmailAccountWithPlatforms) {
+  if (!account.totalCount) return 'Sin plataformas';
+  const segments = [];
+  if (account.createdCount) segments.push(statusCountLabel('created', account.createdCount));
+  if (account.pendingCount) segments.push(statusCountLabel('pending', account.pendingCount));
+  if (account.finishedCount)
+    segments.push(statusCountLabel('finished', account.finishedCount));
+  return segments.join('  ·  ');
 }
 
-export function GmailCard({
-  account,
-  onPlatformLongPress,
-  onAddPlatform,
-}: GmailCardProps) {
-  const setPlatformStatus = useGmailStore(s => s.setPlatformStatus);
-  const deleteAccount = useGmailStore(s => s.deleteAccount);
+export function accountTitle(account: GmailAccountWithPlatforms) {
+  return account.label || `Cuenta ${String(account.id).padStart(2, '0')}`;
+}
 
-  const email = `${account.email_prefix}@gmail.com`;
+interface CardProps {
+  account: GmailAccountWithPlatforms;
+  index: number;
+  width: number;
+  hidden: boolean;
+  onMenu: () => void;
+  onBrowse: () => void;
+}
 
-  const handleCopy = () => {
-    Clipboard.setString(email);
-    ToastAndroid.show(`${email} copiado`, ToastAndroid.SHORT);
+export function GmailCard({account, index, width, hidden, onMenu, onBrowse}: CardProps) {
+  const compact = width < 292;
+  const email = accountEmail(account.email_prefix);
+  const copy = () => {
+    copyText(email, hidden);
   };
-
-  const handleDelete = () => {
-    Alert.alert('Eliminar cuenta', `¿Eliminar ${email}?`, [
-      {text: 'Cancelar', style: 'cancel'},
-      {
-        text: 'Eliminar',
-        style: 'destructive',
-        onPress: () => deleteAccount(account.id),
-      },
-    ]);
-  };
-
   return (
-    <View style={[styles.card, account.allFinished && styles.cardFinished]}>
-      <View style={styles.cardHeader}>
+    <View
+      style={[
+        styles.card,
+        compact && styles.compact,
+        {width, minHeight: Math.max(142, Math.min(218, width * 0.59))},
+      ]}
+    >
+      <Image source={covers[index % covers.length]} style={styles.art} />
+      <Image
+        source={require('../../../assets/images/shade.png')}
+        resizeMode="stretch"
+        style={styles.art}
+      />
+      <View style={styles.top}>
         <Pressable
-          onPress={handleCopy}
-          style={({pressed}) => [styles.headerLeft, pressed && styles.pressed]}>
-          <View
-            style={[
-              styles.mailIcon,
-              account.allFinished && styles.mailIconFinished,
-            ]}>
-            <Icon
-              name="mail"
-              size={20}
-              color={account.allFinished ? colors.textMuted : colors.dangerRed}
-            />
-          </View>
-          <View style={styles.headerText}>
-            <View style={styles.emailRow}>
-              <Text
-                style={[
-                  styles.email,
-                  account.allFinished && styles.emailFinished,
-                ]}
-                numberOfLines={1}>
-                {email}
-              </Text>
-              <Icon name="content-copy" size={14} color={colors.textMuted} />
-            </View>
-            <View style={styles.counters}>
-              <StatusCounters counts={account} emptyText="Sin plataformas" />
-            </View>
-          </View>
+          accessibilityRole="button"
+          accessibilityLabel="Ver todas las cuentas"
+          style={styles.badge}
+          hitSlop={9}
+          onPress={onBrowse}
+        >
+          <Text numberOfLines={1} style={styles.alias}>
+            {accountTitle(account)}
+          </Text>
+          <Feather name="chevron-down" size={14} color={colors.white} />
         </Pressable>
-        <Pressable onPress={handleDelete} hitSlop={8}>
-          <Icon
-            name="more-vert"
-            size={20}
-            color={account.allFinished ? colors.textMuted : colors.primary}
-          />
+        <Pressable
+          onPress={onMenu}
+          accessibilityLabel="Opciones de cuenta"
+          accessibilityRole="button"
+          hitSlop={10}
+          style={styles.menu}
+        >
+          <Feather name="more-horizontal" size={19} color={colors.white} />
         </Pressable>
       </View>
-
-      <View style={styles.chipsContainer}>
-        {account.platforms.map(platform => (
-          <PlatformChip
-            key={platform.platform_id}
-            label={platform.platform_name}
-            status={platform.status}
-            onPress={() =>
-              setPlatformStatus(
-                account.id,
-                platform.platform_id,
-                nextPlatformStatus(platform.status),
-              )
-            }
-            onLongPress={() => onPlatformLongPress(platform)}
-          />
-        ))}
-        <AddPlatformChip onPress={onAddPlatform} />
-      </View>
+      <Pressable
+        onPress={copy}
+        accessibilityRole="button"
+        accessibilityLabel={hidden ? 'Copiar correo' : `Copiar ${email}`}
+        style={({pressed}) => [styles.info, pressed && styles.pressed]}
+      >
+        <View style={styles.text}>
+          <Text
+            numberOfLines={1}
+            ellipsizeMode="middle"
+            adjustsFontSizeToFit
+            minimumFontScale={0.75}
+            style={styles.email}
+          >
+            {hidden ? '••••••••@gmail.com' : email}
+          </Text>
+          <Text style={[styles.summary, compact && styles.small]} numberOfLines={2}>
+            {summary(account)}
+          </Text>
+        </View>
+        <Feather name="copy" size={21} color={colors.white} />
+      </Pressable>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   card: {
+    justifyContent: 'space-between',
+    overflow: 'hidden',
     backgroundColor: colors.cardDark,
-    borderRadius: borderRadius.lg,
-    padding: 20,
+    borderRadius: 23,
     borderWidth: 1,
     borderColor: colors.borderSubtle,
+    gap: 34,
   },
-  cardFinished: {
-    opacity: 0.6,
-  },
-  cardHeader: {
+  compact: {gap: 13},
+  small: {fontSize: 11},
+  art: {position: 'absolute', width: '100%', height: '100%'},
+  top: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 12,
-    marginBottom: 16,
-  },
-  headerLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    flex: 1,
-  },
-  pressed: {
-    opacity: 0.6,
-  },
-  headerText: {
-    flex: 1,
-  },
-  mailIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: borderRadius.sm,
-    backgroundColor: colors.dangerRedLight,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  mailIconFinished: {
-    backgroundColor: colors.neutralDark,
-  },
-  emailRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  email: {
-    fontFamily: fontFamily.bold,
-    fontSize: 15,
-    color: colors.textPrimary,
-    flexShrink: 1,
-  },
-  emailFinished: {
-    textDecorationLine: 'line-through',
-    color: colors.textSecondary,
-  },
-  counters: {
-    marginTop: 2,
-  },
-  chipsContainer: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
+    paddingTop: 14,
+    paddingHorizontal: 16,
     gap: 8,
   },
+  badge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    flexShrink: 1,
+    paddingVertical: 6,
+    paddingHorizontal: 11,
+    borderRadius: 20,
+    borderColor: 'rgba(255,255,255,0.32)',
+    borderWidth: 1,
+    backgroundColor: 'rgba(10,14,31,0.46)',
+  },
+  alias: {flexShrink: 1, color: colors.white, fontFamily: fontFamily.medium, fontSize: 12},
+  menu: {
+    backgroundColor: 'rgba(10,14,31,0.42)',
+    width: 33,
+    height: 33,
+    borderRadius: 17,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  info: {padding: 17, flexDirection: 'row', alignItems: 'center', gap: 12},
+  text: {flex: 1, gap: 3},
+  email: {
+    fontFamily: fontFamily.semiBold,
+    color: colors.white,
+    fontSize: 19,
+    letterSpacing: -0.4,
+  },
+  summary: {fontFamily: fontFamily.medium, fontSize: 13, color: '#e2e5f6'},
+  pressed: {opacity: 0.6},
 });

@@ -1,24 +1,19 @@
 import {create} from 'zustand';
 import {getDatabase} from '../../../core/database';
+import {importFiles} from '../services/importFiles';
 import {vaultService} from '../services/vaultService';
-import type {
-  GalleryFolder,
-  GalleryMedia,
-  GalleryCategory,
-} from '../../../core/types';
+import type {GalleryFolder, GalleryMedia, GalleryCategory} from '../../../core/types';
 import type {Asset} from 'react-native-image-picker';
 
-function normalizeText(text: string): string {
-  return text
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase();
-}
+import {searchText} from '../../../core/utils/searchText';
+import {assignCategories, readMedia, readTrash, updateMedia} from '../services/library';
+
+let session = 0;
+let latestMedia = 0;
 
 interface GalleryState {
   // Auth
   isUnlocked: boolean;
-  hasPin: boolean;
 
   // Data
   folders: GalleryFolder[];
@@ -35,11 +30,10 @@ interface GalleryState {
   searchQuery: string;
   sortBy: 'date' | 'size';
   loading: boolean;
+  importing: boolean;
   importToast: {visible: boolean; message: string} | null;
 
   // Actions - Auth
-  checkPin: () => Promise<void>;
-  unlock: (pin: string) => Promise<boolean>;
   lock: () => void;
 
   // Actions - Folders
@@ -53,6 +47,7 @@ interface GalleryState {
   importFromPicker: () => Promise<boolean>;
   importFromCamera: (assets: Asset[]) => Promise<void>;
   moveMedia: (mediaIds: number[], folderId: number | null) => Promise<void>;
+  favoriteMedia: (ids: number[], favorite: boolean) => Promise<void>;
   toggleFavorite: (id: number) => Promise<void>;
   updateNotes: (id: number, notes: string) => Promise<void>;
   trashMedia: (ids: number[]) => Promise<void>;
@@ -61,7 +56,7 @@ interface GalleryState {
   exportMedia: (ids: number[]) => Promise<string[]>;
 
   // Actions - Categories
-  loadCategories: (folderId?: number | null) => Promise<void>;
+  loadCategories: () => Promise<void>;
   createCategory: (name: string, color: string, icon: string) => Promise<void>;
   deleteCategory: (id: number) => Promise<void>;
   assignCategories: (mediaId: number, categoryIds: number[]) => Promise<void>;
@@ -73,12 +68,10 @@ interface GalleryState {
 
   // Actions - Trash
   loadTrash: () => Promise<void>;
-  cleanupExpiredTrash: () => Promise<void>;
 }
 
 export const useGalleryStore = create<GalleryState>((set, get) => ({
   isUnlocked: false,
-  hasPin: false,
   folders: [],
   media: [],
   categories: [],
@@ -91,70 +84,39 @@ export const useGalleryStore = create<GalleryState>((set, get) => ({
   searchQuery: '',
   sortBy: 'date',
   loading: false,
+  importing: false,
   importToast: null,
 
-  checkPin: async () => {
-    const db = getDatabase();
-    const result = await db.execute(
-      "SELECT value FROM app_settings WHERE key = 'app_pin'",
-    );
-    set({hasPin: result.rows.length > 0});
-  },
-
-  unlock: async (pin: string) => {
-    const db = getDatabase();
-    const result = await db.execute(
-      "SELECT value FROM app_settings WHERE key = 'app_pin'",
-    );
-    if (result.rows.length === 0) {
-      // No PIN set — save this as the new PIN
-      await db.execute(
-        "INSERT INTO app_settings (key, value) VALUES ('app_pin', ?)",
-        [pin],
-      );
-      set({isUnlocked: true, hasPin: true});
-      return true;
-    }
-    if (result.rows[0].value === pin) {
-      set({isUnlocked: true});
-      return true;
-    }
-    return false;
-  },
-
   lock: () => {
-    set({isUnlocked: false, selectedIds: [], selectionMode: false});
+    session++;
+    set({
+      loading: false,
+      importToast: null,
+      isUnlocked: false,
+      selectedIds: [],
+      selectionMode: false,
+      media: [],
+      folders: [],
+      categories: [],
+      trashedMedia: [],
+      searchQuery: '',
+      filterCategoryId: null,
+      showFavoritesOnly: false,
+      currentFolderId: null,
+    });
   },
 
-  loadFolders: async (parentId) => {
+  loadFolders: async parentId => {
+    const requestSession = session;
+    if (!get().isUnlocked) return;
     const db = getDatabase();
-    const pid = parentId ?? null;
-    let query: string;
-    let params: any[];
-
-    if (pid === null) {
-      query = `
-        SELECT gf.*, COUNT(gm.id) as media_count
-        FROM gallery_folders gf
-        LEFT JOIN gallery_media gm ON gm.folder_id = gf.id AND gm.trashed_at IS NULL
-        WHERE gf.parent_id IS NULL
-        GROUP BY gf.id
-        ORDER BY gf.name
-      `;
-      params = [];
-    } else {
-      query = `
-        SELECT gf.*, COUNT(gm.id) as media_count
-        FROM gallery_folders gf
-        LEFT JOIN gallery_media gm ON gm.folder_id = gf.id AND gm.trashed_at IS NULL
-        WHERE gf.parent_id = ?
-        GROUP BY gf.id
-        ORDER BY gf.name
-      `;
-      params = [pid];
-    }
-
-    const result = await db.execute(query, params);
+    const result = await db.execute(
+      `SELECT gf.*, COUNT(gm.id) as media_count FROM gallery_folders gf
+       LEFT JOIN gallery_media gm ON gm.folder_id=gf.id AND gm.trashed_at IS NULL
+       WHERE gf.parent_id IS ? GROUP BY gf.id ORDER BY gf.name`,
+      [parentId ?? null],
+    );
+    if (requestSession !== session) return;
     const folders: GalleryFolder[] = [];
     for (const row of result.rows) {
       folders.push({
@@ -181,178 +143,90 @@ export const useGalleryStore = create<GalleryState>((set, get) => ({
 
   renameFolder: async (id, name) => {
     const db = getDatabase();
-    await db.execute('UPDATE gallery_folders SET name = ? WHERE id = ?', [
-      name,
-      id,
-    ]);
-    await get().loadFolders(get().currentFolderId);
+    await db.execute('UPDATE gallery_folders SET name = ? WHERE id = ?', [name, id]);
+    await get().loadFolders();
   },
 
-  deleteFolder: async (id) => {
+  deleteFolder: async id => {
     const db = getDatabase();
-    // Move media to unfiled
-    await db.execute(
-      'UPDATE gallery_media SET folder_id = NULL WHERE folder_id = ?',
-      [id],
-    );
-    await db.execute('DELETE FROM gallery_folders WHERE id = ?', [id]);
-    await get().loadFolders(get().currentFolderId);
+    await db.transaction(async transaction => {
+      await transaction.execute('UPDATE gallery_media SET folder_id=NULL WHERE folder_id=?', [
+        id,
+      ]);
+      await transaction.execute(
+        'UPDATE gallery_folders SET parent_id=NULL WHERE parent_id=?',
+        [id],
+      );
+      await transaction.execute('DELETE FROM gallery_folders WHERE id=?', [id]);
+    });
+    if (get().currentFolderId === id) set({currentFolderId: null});
+    await get().loadFolders();
     await get().loadMedia(get().currentFolderId);
   },
 
-  loadMedia: async (folderId) => {
-    set({loading: true});
-    const db = getDatabase();
-    const {filterCategoryId, showFavoritesOnly, searchQuery, sortBy} = get();
-    const actualFolderId = folderId !== undefined ? folderId : get().currentFolderId;
-
-    let query = `
-      SELECT gm.* FROM gallery_media gm
-      WHERE gm.trashed_at IS NULL
-    `;
-    const params: any[] = [];
-
-    if (actualFolderId !== null && actualFolderId !== undefined) {
-      query += ' AND gm.folder_id = ?';
-      params.push(actualFolderId);
-    } else {
-      // Root view: only show media not assigned to any folder
-      query += ' AND gm.folder_id IS NULL';
-    }
-
-    if (showFavoritesOnly) {
-      query += ' AND gm.is_favorite = 1';
-    }
-
-    if (filterCategoryId !== null) {
-      query +=
-        ' AND gm.id IN (SELECT media_id FROM gallery_media_categories WHERE category_id = ?)';
-      params.push(filterCategoryId);
-    }
-
-    if (searchQuery.trim()) {
-      query += ' AND gm.notes_normalized LIKE ?';
-      params.push(`%${normalizeText(searchQuery.trim())}%`);
-    }
-
-    query += sortBy === 'size'
-      ? ' ORDER BY gm.file_size DESC'
-      : ' ORDER BY gm.created_at DESC';
-
-    const result = await db.execute(query, params);
-
-    // Batch-load all categories in a single query instead of N+1
-    const mediaIds = result.rows.map(r => r.id as number);
-    const categoryMap = new Map<number, GalleryCategory[]>();
-
-    if (mediaIds.length > 0) {
-      const placeholders = mediaIds.map(() => '?').join(',');
-      const catResult = await db.execute(
-        `SELECT gmc.media_id, gc.id, gc.name, gc.color, gc.icon, gc.created_at
-         FROM gallery_media_categories gmc
-         INNER JOIN gallery_categories gc ON gc.id = gmc.category_id
-         WHERE gmc.media_id IN (${placeholders})`,
-        mediaIds,
-      );
-      for (const cr of catResult.rows) {
-        const mid = cr.media_id as number;
-        const cat: GalleryCategory = {
-          id: cr.id as number,
-          name: cr.name as string,
-          color: (cr.color as string) || null,
-          icon: (cr.icon as string) || null,
-          created_at: cr.created_at as string,
-        };
-        const existing = categoryMap.get(mid);
-        if (existing) {
-          existing.push(cat);
-        } else {
-          categoryMap.set(mid, [cat]);
-        }
-      }
-    }
-
-    const media: GalleryMedia[] = result.rows.map(row => {
-      const mediaId = row.id as number;
-      return {
-        id: mediaId,
-        filename: row.filename as string,
-        original_name: row.original_name as string,
-        vault_path: row.vault_path as string,
-        media_type: row.media_type as 'image' | 'video',
-        file_size: (row.file_size as number) || 0,
-        width: (row.width as number) || null,
-        height: (row.height as number) || null,
-        duration: (row.duration as number) || null,
-        folder_id: (row.folder_id as number) || null,
-        is_favorite: !!(row.is_favorite as number),
-        notes: (row.notes as string) || null,
-        trashed_at: null,
-        created_at: row.created_at as string,
-        categories: categoryMap.get(mediaId) || [],
-      };
+  loadMedia: async (folderId = get().currentFolderId) => {
+    if (!get().isUnlocked) return;
+    const requestSession = session;
+    const request = ++latestMedia;
+    const {filterCategoryId, showFavoritesOnly, searchQuery, sortBy, currentFolderId} = get();
+    set({
+      currentFolderId: folderId,
+      loading: true,
+      ...(folderId !== currentFolderId ? {media: []} : {}),
     });
-
-    set({media, loading: false, currentFolderId: actualFolderId ?? null});
+    try {
+      const media = await readMedia({
+        folderId,
+        filterCategoryId,
+        showFavoritesOnly,
+        searchQuery,
+        sortBy,
+      });
+      if (requestSession === session && request === latestMedia) set({media});
+    } finally {
+      if (request === latestMedia) set({loading: false});
+    }
   },
 
   importFromPicker: async () => {
-    const db = getDatabase();
     const {currentFolderId} = get();
-
     set({importToast: {visible: true, message: 'Importando...'}});
-
-    // Native picker: opens file picker, copies to vault, deletes originals
-    const files = await vaultService.pickAndImport();
-    if (files.length === 0) {
+    try {
+      const files = await vaultService.pickAndImport();
+      if (!files.length) {
+        return true;
+      }
+      return await importFiles(files, currentFolderId);
+    } finally {
       set({importToast: null});
-      return true;
+      if (get().isUnlocked) {
+        await get().loadMedia();
+      }
     }
-
-    set({importToast: {visible: true, message: `Guardando ${files.length} archivo(s)...`}});
-
-    let allDeleted = true;
-    for (const file of files) {
-      if (!file.deleted) allDeleted = false;
-
-      await db.execute(
-        `INSERT INTO gallery_media
-         (filename, original_name, vault_path, media_type, file_size, folder_id)
-         VALUES (?, ?, ?, ?, ?, ?)`,
-        [
-          file.filename,
-          file.originalName,
-          file.vaultPath,
-          file.mediaType,
-          file.fileSize,
-          currentFolderId,
-        ],
-      );
-    }
-
-    await get().loadMedia();
-    set({importToast: {visible: true, message: `${files.length} archivo(s) importado(s)`}});
-    setTimeout(() => set({importToast: null}), 2000);
-    return allDeleted;
   },
 
-  importFromCamera: async (assets) => {
+  importFromCamera: async assets => {
     const db = getDatabase();
     const {currentFolderId} = get();
     const validAssets = assets.filter(a => a.uri);
 
     if (validAssets.length === 0) return;
 
-    set({importToast: {visible: true, message: `Importando ${validAssets.length} archivo(s)...`}});
+    set({
+      importToast: {visible: true, message: `Importando ${validAssets.length} archivo(s)...`},
+    });
 
     for (const asset of validAssets) {
-      const mediaType: 'image' | 'video' =
-        asset.type?.startsWith('video') ? 'video' : 'image';
+      const mediaType: 'image' | 'video' = asset.type?.startsWith('video')
+        ? 'video'
+        : 'image';
       const originalName =
         asset.fileName || `media_${Date.now()}.${mediaType === 'video' ? 'mp4' : 'jpg'}`;
 
-      const {filename, vaultPath, fileSize} =
-        await vaultService.importFromCamera(asset.uri!, mediaType, originalName);
+      const {filename, vaultPath, fileSize} = await vaultService.importFromCamera(
+        asset.uri!,
+        mediaType,
+      );
 
       await db.execute(
         `INSERT INTO gallery_media
@@ -373,22 +247,26 @@ export const useGalleryStore = create<GalleryState>((set, get) => ({
     }
 
     await get().loadMedia();
-    set({importToast: {visible: true, message: `${validAssets.length} archivo(s) importado(s)`}});
+    set({
+      importToast: {visible: true, message: `${validAssets.length} archivo(s) importado(s)`},
+    });
     setTimeout(() => set({importToast: null}), 2000);
   },
 
   moveMedia: async (mediaIds, folderId) => {
-    const db = getDatabase();
-    const placeholders = mediaIds.map(() => '?').join(',');
-    await db.execute(
-      `UPDATE gallery_media SET folder_id = ? WHERE id IN (${placeholders})`,
-      [folderId, ...mediaIds],
-    );
-    set({selectedIds: [], selectionMode: false});
+    await updateMedia(mediaIds, 'folder_id=?', [folderId]);
+    get().clearSelection();
+    await get().loadMedia();
+    await get().loadFolders();
+  },
+
+  favoriteMedia: async (ids, favorite) => {
+    await updateMedia(ids, 'is_favorite=?', [Number(favorite)]);
+    get().clearSelection();
     await get().loadMedia();
   },
 
-  toggleFavorite: async (id) => {
+  toggleFavorite: async id => {
     const db = getDatabase();
     await db.execute(
       'UPDATE gallery_media SET is_favorite = CASE WHEN is_favorite = 1 THEN 0 ELSE 1 END WHERE id = ?',
@@ -399,7 +277,7 @@ export const useGalleryStore = create<GalleryState>((set, get) => ({
 
   updateNotes: async (id, notes) => {
     const db = getDatabase();
-    const normalized = notes ? normalizeText(notes) : null;
+    const normalized = notes ? searchText(notes) : null;
     await db.execute(
       'UPDATE gallery_media SET notes = ?, notes_normalized = ? WHERE id = ?',
       [notes, normalized, id],
@@ -407,45 +285,37 @@ export const useGalleryStore = create<GalleryState>((set, get) => ({
     await get().loadMedia();
   },
 
-  trashMedia: async (ids) => {
-    const db = getDatabase();
-    const placeholders = ids.map(() => '?').join(',');
-    await db.execute(
-      `UPDATE gallery_media SET trashed_at = datetime('now') WHERE id IN (${placeholders})`,
-      ids,
-    );
-    set({selectedIds: [], selectionMode: false});
+  trashMedia: async ids => {
+    await updateMedia(ids, "trashed_at=datetime('now')");
+    get().clearSelection();
     await get().loadMedia();
+    await get().loadFolders();
   },
 
-  restoreMedia: async (ids) => {
-    const db = getDatabase();
-    const placeholders = ids.map(() => '?').join(',');
-    await db.execute(
-      `UPDATE gallery_media SET trashed_at = NULL WHERE id IN (${placeholders})`,
-      ids,
-    );
+  restoreMedia: async ids => {
+    await updateMedia(ids, 'trashed_at=NULL');
     await get().loadTrash();
+    await get().loadFolders();
   },
 
-  permanentDelete: async (ids) => {
+  permanentDelete: async ids => {
     const db = getDatabase();
     const placeholders = ids.map(() => '?').join(',');
     // Get vault paths to delete files
     const result = await db.execute(
-      `SELECT vault_path FROM gallery_media WHERE id IN (${placeholders})`,
+      `SELECT vault_path FROM gallery_media WHERE trashed_at IS NOT NULL AND id IN (${placeholders})`,
       ids,
     );
     const paths = result.rows.map(r => r.vault_path as string);
     await vaultService.cleanupFiles(paths);
     await db.execute(
-      `DELETE FROM gallery_media WHERE id IN (${placeholders})`,
+      `DELETE FROM gallery_media WHERE trashed_at IS NOT NULL AND id IN (${placeholders})`,
       ids,
     );
     await get().loadTrash();
   },
 
-  exportMedia: async (ids) => {
+  exportMedia: async ids => {
     const db = getDatabase();
     const placeholders = ids.map(() => '?').join(',');
     const result = await db.execute(
@@ -464,27 +334,13 @@ export const useGalleryStore = create<GalleryState>((set, get) => ({
     return exportedPaths;
   },
 
-  loadCategories: async (folderId) => {
-    const db = getDatabase();
-    let query: string;
-    let params: any[];
-
-    if (folderId != null) {
-      // Only categories that have at least one media item in this folder
-      query = `
-        SELECT DISTINCT gc.* FROM gallery_categories gc
-        INNER JOIN gallery_media_categories gmc ON gmc.category_id = gc.id
-        INNER JOIN gallery_media gm ON gm.id = gmc.media_id
-        WHERE gm.folder_id = ? AND gm.trashed_at IS NULL
-        ORDER BY gc.name
-      `;
-      params = [folderId];
-    } else {
-      query = 'SELECT * FROM gallery_categories ORDER BY name';
-      params = [];
-    }
-
-    const result = await db.execute(query, params);
+  loadCategories: async () => {
+    if (!get().isUnlocked) return;
+    const requestSession = session;
+    const result = await getDatabase().execute(
+      'SELECT * FROM gallery_categories ORDER BY name',
+    );
+    if (requestSession !== session) return;
     const categories: GalleryCategory[] = [];
     for (const row of result.rows) {
       categories.push({
@@ -507,28 +363,19 @@ export const useGalleryStore = create<GalleryState>((set, get) => ({
     await get().loadCategories();
   },
 
-  deleteCategory: async (id) => {
+  deleteCategory: async id => {
     const db = getDatabase();
     await db.execute('DELETE FROM gallery_categories WHERE id = ?', [id]);
+    if (get().filterCategoryId === id) set({filterCategoryId: null});
     await get().loadCategories();
   },
 
   assignCategories: async (mediaId, categoryIds) => {
-    const db = getDatabase();
-    await db.execute(
-      'DELETE FROM gallery_media_categories WHERE media_id = ?',
-      [mediaId],
-    );
-    for (const catId of categoryIds) {
-      await db.execute(
-        'INSERT OR IGNORE INTO gallery_media_categories (media_id, category_id) VALUES (?, ?)',
-        [mediaId, catId],
-      );
-    }
+    await assignCategories(mediaId, categoryIds);
     await get().loadMedia();
   },
 
-  toggleSelection: (id) => {
+  toggleSelection: id => {
     const {selectedIds} = get();
     const newIds = selectedIds.includes(id)
       ? selectedIds.filter(i => i !== id)
@@ -546,43 +393,9 @@ export const useGalleryStore = create<GalleryState>((set, get) => ({
   },
 
   loadTrash: async () => {
-    const db = getDatabase();
-    const result = await db.execute(
-      'SELECT * FROM gallery_media WHERE trashed_at IS NOT NULL ORDER BY trashed_at DESC',
-    );
-    const trashedMedia: GalleryMedia[] = [];
-    for (const row of result.rows) {
-      trashedMedia.push({
-        id: row.id as number,
-        filename: row.filename as string,
-        original_name: row.original_name as string,
-        vault_path: row.vault_path as string,
-        media_type: row.media_type as 'image' | 'video',
-        file_size: (row.file_size as number) || 0,
-        width: (row.width as number) || null,
-        height: (row.height as number) || null,
-        duration: (row.duration as number) || null,
-        folder_id: (row.folder_id as number) || null,
-        is_favorite: !!(row.is_favorite as number),
-        notes: (row.notes as string) || null,
-        trashed_at: row.trashed_at as string,
-        created_at: row.created_at as string,
-      });
-    }
-    set({trashedMedia});
-  },
-
-  cleanupExpiredTrash: async () => {
-    const db = getDatabase();
-    const expired = await db.execute(
-      "SELECT id, vault_path FROM gallery_media WHERE trashed_at IS NOT NULL AND datetime(trashed_at, '+30 days') < datetime('now')",
-    );
-    if (expired.rows.length > 0) {
-      const paths = expired.rows.map(r => r.vault_path as string);
-      await vaultService.cleanupFiles(paths);
-      await db.execute(
-        "DELETE FROM gallery_media WHERE trashed_at IS NOT NULL AND datetime(trashed_at, '+30 days') < datetime('now')",
-      );
-    }
+    if (!get().isUnlocked) return;
+    const requestSession = session;
+    const trashedMedia = await readTrash();
+    if (requestSession === session) set({trashedMedia});
   },
 }));

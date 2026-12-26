@@ -7,6 +7,15 @@ import type {
 } from '../../../core/types';
 import {getRate, refresh as refreshRate, getRateForDate} from '../services/exchangeRateService';
 
+function readCategory(row: Record<string, unknown>): FinanceCategory {
+  return {
+    id: row.id as number,
+    name: row.name as string,
+    icon: row.icon as string | null,
+    color: row.color as string | null,
+  };
+}
+
 interface FinanceState {
   transactions: FinanceTransaction[];
   categories: FinanceCategory[];
@@ -127,7 +136,7 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
         status: (row.status as string) || 'confirmed',
         recurring_id: (row.recurring_id as number) ?? null,
         exchange_rate: (row.exchange_rate as number) ?? null,
-        categories: catResult.rows as FinanceCategory[],
+        categories: catResult.rows.map(readCategory),
       } as FinanceTransaction);
     }
 
@@ -140,7 +149,7 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
     const result = await db.execute(
       'SELECT * FROM finance_categories ORDER BY id',
     );
-    set({categories: result.rows as FinanceCategory[]});
+    set({categories: result.rows.map(readCategory)});
   },
 
   addTransaction: async (
@@ -327,7 +336,7 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
         start_month: (row.start_month as number) ?? null,
         start_year: (row.start_year as number) ?? null,
         month_of_year: (row.month_of_year as number) ?? null,
-        categories: catResult.rows as FinanceCategory[],
+        categories: catResult.rows.map(readCategory),
       } as FinanceRecurring);
     }
 
@@ -441,12 +450,14 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
 
       // --- INSTALLMENT: check if within range ---
       let installmentLabel = '';
+      let lastInstallment = false;
       if (frequency === 'installment') {
         const startMonth = rec.start_month as number; // 1-indexed
         const startYear = rec.start_year as number;
         const totalInstallments = rec.total_installments as number;
         const installmentNum = (currentYear - startYear) * 12 + ((currentMonth + 1) - startMonth) + 1;
         if (installmentNum < 1 || installmentNum > totalInstallments) continue;
+        lastInstallment = installmentNum === totalInstallments;
         installmentLabel = ` (${installmentNum}/${totalInstallments})`;
       }
 
@@ -481,30 +492,26 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
       // Installments insert as confirmed; monthly/annual as pending
       const status = frequency === 'installment' ? 'confirmed' : 'pending';
 
-      const txResult = await db.execute(
-        "INSERT INTO finance_transactions (title, amount, type, currency, status, recurring_id, exchange_rate, date) VALUES (?, ?, 'expense', ?, ?, ?, ?, ?)",
-        [title, amount, currency, status, rec.id, exchangeRateValue, txDatetime],
-      );
-
-      if (txResult.insertId && categoryIds.length > 0) {
-        for (const catId of categoryIds) {
-          await db.execute(
+      await db.transaction(async transaction => {
+        const result = await transaction.execute(
+          `INSERT INTO finance_transactions (title, amount, type, currency, status, recurring_id, exchange_rate, date)
+           SELECT ?, ?, 'expense', ?, ?, ?, ?, ?
+           WHERE NOT EXISTS (
+             SELECT 1 FROM finance_transactions WHERE recurring_id = ? AND substr(date, 1, 7) = ?
+           )`,
+          [title, amount, currency, status, rec.id, exchangeRateValue, txDatetime, rec.id, monthPrefix],
+        );
+        if (result.rowsAffected === 0 || !result.insertId) return;
+        for (const categoryId of categoryIds) {
+          await transaction.execute(
             'INSERT INTO finance_transaction_categories (transaction_id, category_id) VALUES (?, ?)',
-            [txResult.insertId, catId],
+            [result.insertId, categoryId],
           );
         }
-      }
-
-      // Auto-delete installment recurring after last installment
-      if (frequency === 'installment') {
-        const startMonth = rec.start_month as number;
-        const startYear = rec.start_year as number;
-        const totalInstallments = rec.total_installments as number;
-        const installmentNum = (currentYear - startYear) * 12 + ((currentMonth + 1) - startMonth) + 1;
-        if (installmentNum >= totalInstallments) {
-          await db.execute('DELETE FROM finance_recurring WHERE id = ?', [rec.id]);
+        if (lastInstallment) {
+          await transaction.execute('UPDATE finance_recurring SET is_active = 0 WHERE id = ?', [rec.id]);
         }
-      }
+      });
     }
 
     await get().loadTransactions();
@@ -699,7 +706,7 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
         status: (row.status as string) || 'confirmed',
         recurring_id: (row.recurring_id as number) ?? null,
         exchange_rate: (row.exchange_rate as number) ?? null,
-        categories: catResult.rows as FinanceCategory[],
+        categories: catResult.rows.map(readCategory),
       } as FinanceTransaction);
     }
 

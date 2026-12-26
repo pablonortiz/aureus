@@ -5,7 +5,9 @@
 ![Android](https://img.shields.io/badge/Android-3DDC84?style=for-the-badge&logo=android&logoColor=white)
 ![SQLite](https://img.shields.io/badge/SQLite-003B57?style=for-the-badge&logo=sqlite&logoColor=white)
 
-Modular personal super-app for Android. A central hub with self-contained mini-apps that are added as needed. Fully local — no backend, no authentication.
+Personal Android app. Eclipse opens on Accounts, with Clipboard, Calculator and More in the bottom bar. Personal records live in SQLite and app-private storage. Some tools use external services.
+
+**Before upgrading an existing install**, read the [Eclipse upgrade and backup guide (Spanish)](specs/redesign/README.md). Keep the existing installation and its data. Download the [Android APK](https://github.com/pablonortiz/aureus/releases/tag/v2.0.0) from GitHub Releases.
 
 ## Stack
 
@@ -17,29 +19,32 @@ Modular personal super-app for Android. A central hub with self-contained mini-a
 | Navigation | React Navigation v7 (Stack + Bottom Tabs) |
 | State | Zustand |
 | Database | SQLite (op-sqlite) |
-| Icons | Material Symbols |
+| Icons | Feather, Material and custom artwork |
 | UI | Custom components, dark mode only |
-| Font | Manrope (6 weights) |
+| Font | DM Sans (6 weights) |
 
 ## Modules
 
 ### 💰 Finance
-Total balance in ARS with automatic USD blue conversion. Transactions with multiple categories, monthly/installment/annual recurring expenses, trend charts by month, transaction search, record editing. Pending payments chip with configurable lookahead.
+ARS balance, USD conversion, categories, recurring payments, installments, trends and search. Review and import ARS entries from a Mercado Pago transaction CSV locally. Bank synchronization is not enabled.
 
 ### 🔒 Hidden Gallery
-PIN-protected private gallery disguised as a calculator. Imports photos/videos from the device into an internal vault. Support for folders, categories, favorites, trash, zoom, swipe between media, drag-select, note search, and native Android share target.
+PIN-gated library behind the calculator. Import photos and videos through Android's picker or share sheet. Albums, favorites, trash, drag selection, zoom, notes and a read-only file check. The app does not add file-level encryption to the working library.
 
 ### 📋 Smart Clipboard
-Link and note manager with a public section and a private vault (PIN). Organized by folders and tags. Copy, share, and visit links.
+Links and notes organized by folders and tags. Search, pin, copy, share and open links. Private entries require a PIN.
 
 ### 📧 Gmail Accounts
-Tracks which platforms each Gmail address is registered on. Pending/completed status chips per platform, button to add a platform to all Gmail accounts at once.
+Locally track platform registrations by Gmail address. Switch cards, set aliases, hide addresses and search across accounts. Supports pending, created and finished states. This feature does not read mail.
+
+### Tasks
+Lists, recurring tasks, reminders and an Android widget.
 
 ### 🎯 Focus / Deep Work
 Pomodoro timer with configurable sessions. Daily focus task list with checkboxes. Completed session tracking.
 
 ### 🔍 Source Finder
-Reverse image search from tweets. Integration with FxTwitter for image extraction and SauceNAO for finding original sources.
+Reverse image search for public posts using FxTwitter and SauceNAO. Keeps partial results and supports per-image retries.
 
 ### 🤖 Radar
 AI-powered search query generator (Groq). Generates optimized queries for multiple platforms from a description. Searchable and saveable with notes.
@@ -54,12 +59,13 @@ src/
 ├── app/                    # Entry point, navigation, providers
 │   └── navigation/         # RootNavigator, MainTabNavigator, types
 ├── core/                   # Shared code
-│   ├── components/         # 11 reusable components
+│   ├── components/         # Shared UI
 │   ├── theme/              # Colors, typography, spacing, radii
 │   ├── database/           # SQLite setup and migrations
-│   ├── hooks/              # useAppPin
+│   ├── hooks/              # useAppPin, useUserName
 │   └── types/              # Global interfaces
 ├── features/               # Self-contained modules
+│   ├── backup/
 │   ├── finance/
 │   ├── gallery/
 │   ├── clipboard/
@@ -67,6 +73,7 @@ src/
 │   ├── focus/
 │   ├── source-finder/
 │   ├── radar/
+│   ├── tasks/
 │   ├── calculator/
 │   ├── home/
 │   ├── modules/
@@ -88,33 +95,34 @@ feature/
 
 ## Design System
 
-- **Theme:** Dark mode only
-- **Primary color:** `#e8ba30` (gold)
-- **Backgrounds:** `#1a1812` (main), `#26241c` (surfaces), `#1e1e1e` (cards)
-- **Font:** Manrope (300–800)
-- **Components:** Button, Card, Chip, EmptyState, FAB, Header, Icon, Input, PinLock, SectionTitle
-- **Effects:** Glass blur on headers, gold glow on FAB, subtle borders
+Eclipse uses DM Sans, a midnight background (`#10121c`), raised surfaces (`#1a1d2a`), periwinkle actions (`#bfcbff`) and peach highlights (`#ffc397`). See [theme tokens](src/core/theme) and the [app icon](app-icons/eclipse.svg).
 
 ## Setup
 
-**Requirements:** Node >= 22, Android SDK, JDK 17
+Tested with Node 22.23.4, Android SDK 36 and JDK 17. Use Node 22.13+ for the SQLite tests. With mise, `mise use node@22.23.4` pins the tested version for this project. The recovery utilities use Python 3 with SQLite.
 
 ```bash
 # Install dependencies
-npm install
+npm ci
 
-# Run in development
+# Verify
+npx tsc --noEmit
+npm run lint
+npm test -- --runInBand
+python3 -B -m unittest discover -s tools
+
+# Run in development on a test emulator without personal data
 npm start
 npm run android
 
 # Build release APK
-cd android && ./gradlew assembleRelease
+cd android && ./gradlew :app:assembleRelease
 # Output: android/app/build/outputs/apk/release/app-release.apk
 ```
 
 ## Database
 
-Local SQLite with ~20 tables. Idempotent migrations in `src/core/database/database.ts`. Foreign keys enabled, CASCADE deletes, automatic seeds for categories and settings.
+The app opens `aureus.db` and offers an encrypted local copy before migrating recognized 1.x installations. Schema changes run inside a transaction in [database.ts](src/core/database/database.ts). The archive includes the SQLite snapshot and available original media, including trashed files. See the [offline recovery guide](specs/redesign/README.md#recuperar-una-copia). In-app restoration is not available.
 
 Main tables: `app_settings`, `gmail_accounts`, `platforms`, `clipboard_links`, `clipboard_folders`, `finance_transactions`, `finance_recurring`, `finance_categories`, `focus_tasks`, `focus_sessions`, `gallery_media`, `gallery_folders`, `source_finder_searches`, `radar_searches`.
 

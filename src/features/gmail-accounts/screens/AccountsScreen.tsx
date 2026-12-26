@@ -1,278 +1,210 @@
-import React, {useCallback, useEffect, useMemo, useState} from 'react';
-import {StyleSheet, Text, View, FlatList, Pressable} from 'react-native';
-import {useSafeAreaInsets} from 'react-native-safe-area-context';
+import React, {useState} from 'react';
+import {FlatList, Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
-import {colors, typography, fontFamily, borderRadius} from '../../../core/theme';
-import {Icon, FAB, EmptyState} from '../../../core/components';
-import {useGmailStore} from '../store/useGmailStore';
-import type {
-  AccountPlatform,
-  GmailAccountWithPlatforms,
-  PlatformStatus,
-} from '../../../core/types';
+import Feather from 'react-native-vector-icons/Feather';
+import {colors, fontFamily} from '../../../core/theme';
+import {EclipseHeader, RoundButton} from '../../../core/components/EclipseHeader';
+import {FilterPill} from '../../../core/components/FilterPill';
+import {SearchBar} from '../../../core/components/SearchBar';
 import type {RootStackParamList} from '../../../app/navigation/types';
-import {GmailCard} from '../components/GmailCard';
-import {StatusLegend} from '../components/StatusLegend';
-import {PlatformStatusSheet} from '../components/PlatformStatusSheet';
-import {AddPlatformToAccountSheet} from '../components/AddPlatformToAccountSheet';
+import {useAccounts} from '../hooks/useAccounts';
+import {AccountCarousel} from '../components/AccountCarousel';
+import {AccountSheets, type AccountSheet} from '../components/AccountSheets';
+import {EmptyAccounts} from '../components/EmptyAccounts';
+import {PlatformRow} from '../components/PlatformRow';
 
-interface PlatformTarget {
-  account: GmailAccountWithPlatforms;
-  platform: AccountPlatform;
-}
+const filters = [
+  ['all', 'Todas'],
+  ['created', 'Creadas'],
+  ['pending', 'Pendientes'],
+  ['finished', 'Finalizadas'],
+] as const;
 
 export function AccountsScreen() {
-  const insets = useSafeAreaInsets();
-  const navigation =
-    useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const {
     accounts,
-    platforms,
-    loadAccounts,
-    loadPlatforms,
-    setPlatformStatus,
-    removePlatformFromAccount,
-    addPlatformToAccount,
-  } = useGmailStore();
-
-  const [statusTarget, setStatusTarget] = useState<PlatformTarget | null>(null);
-  const [addTarget, setAddTarget] = useState<GmailAccountWithPlatforms | null>(
-    null,
-  );
-
-  useEffect(() => {
-    loadAccounts();
-    loadPlatforms();
-  }, [loadAccounts, loadPlatforms]);
-
-  const addTargetPlatformNames = useMemo(
-    () =>
-      new Set(
-        (addTarget?.platforms || []).map(platform =>
-          platform.platform_name.toLowerCase(),
-        ),
-      ),
-    [addTarget],
-  );
-
-  const availablePlatforms = useMemo(
-    () =>
-      platforms.filter(
-        platform => !addTargetPlatformNames.has(platform.name.toLowerCase()),
-      ),
-    [platforms, addTargetPlatformNames],
-  );
-
-  const handleSelectStatus = async (status: PlatformStatus) => {
-    if (!statusTarget) {
-      return;
-    }
-    const {account, platform} = statusTarget;
-    setStatusTarget(null);
-    await setPlatformStatus(account.id, platform.platform_id, status);
-  };
-
-  const handleRemovePlatform = async () => {
-    if (!statusTarget) {
-      return;
-    }
-    const {account, platform} = statusTarget;
-    setStatusTarget(null);
-    await removePlatformFromAccount(account.id, platform.platform_id);
-  };
-
-  const handleAddPlatform = async (name: string) => {
-    if (!addTarget) {
-      return;
-    }
-    const accountId = addTarget.id;
-    setAddTarget(null);
-    await addPlatformToAccount(accountId, name);
-  };
-
-  const renderItem = useCallback(
-    ({item}: {item: GmailAccountWithPlatforms}) => (
-      <GmailCard
-        account={item}
-        onPlatformLongPress={platform =>
-          setStatusTarget({account: item, platform})
-        }
-        onAddPlatform={() => setAddTarget(item)}
-      />
-    ),
-    [],
+    account,
+    loading,
+    current,
+    setIndex,
+    hidden,
+    toggleHidden,
+    query,
+    setQuery,
+    status,
+    setStatus,
+    matches,
+  } = useAccounts();
+  const [sheet, setSheet] = useState<AccountSheet | null>(null);
+  const searching = query !== null;
+  const header = (
+    <>
+      <EclipseHeader
+        title="Cuentas"
+        onAdd={() => setSheet({type: 'new', account})}
+        addLabel="Agregar cuenta o plataforma"
+      >
+        <RoundButton
+          icon={hidden ? 'eye' : 'eye-off'}
+          label={hidden ? 'Mostrar correos' : 'Ocultar correos'}
+          tone="plain"
+          onPress={toggleHidden}
+        />
+      </EclipseHeader>
+      {!account ? (
+        !loading && <EmptyAccounts onAdd={() => navigation.navigate('AddGmail')} />
+      ) : (
+        <>
+          {searching ? (
+            <>
+              <SearchBar
+                value={query}
+                onChange={setQuery}
+                onClose={() => setQuery(null)}
+                placeholder="Buscar plataforma, alias o correo"
+              />
+              <Text style={styles.count}>
+                En todas las cuentas · {matches.length}{' '}
+                {matches.length === 1 ? 'resultado' : 'resultados'}
+              </Text>
+            </>
+          ) : (
+            <>
+              <AccountCarousel
+                accounts={accounts}
+                current={current}
+                hidden={hidden}
+                onChange={setIndex}
+                onMenu={selected => setSheet({type: 'menu', account: selected})}
+                onBrowse={() => setSheet({type: 'browse'})}
+              />
+              <View style={styles.heading}>
+                <Text accessibilityRole="header" style={styles.title}>
+                  Plataformas
+                </Text>
+                <RoundButton
+                  icon="search"
+                  label="Buscar en todas las cuentas"
+                  onPress={() => setQuery('')}
+                />
+              </View>
+            </>
+          )}
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.filters}
+            keyboardShouldPersistTaps="handled"
+          >
+            {filters.map(([value, title]) => (
+              <FilterPill
+                key={value}
+                title={title}
+                active={status === value}
+                onPress={() => setStatus(value)}
+              />
+            ))}
+          </ScrollView>
+        </>
+      )}
+    </>
   );
 
   return (
-    <View style={styles.container}>
-      <View style={[styles.header, {paddingTop: insets.top + 12}]}>
-        <View style={styles.headerLeft}>
-          <Pressable onPress={() => navigation.goBack()} style={styles.backBtn}>
-            <Icon name="chevron-left" size={24} color={colors.primary} />
-          </Pressable>
-          <Text style={styles.title}>Cuentas</Text>
-        </View>
-      </View>
-
-      <View style={styles.managementSection}>
-        <Text style={styles.sectionLabel}>GESTIÓN</Text>
-        <Pressable
-          style={styles.managementBtn}
-          onPress={() => navigation.navigate('AddPlatform')}>
-          <Icon name="add-box" size={22} color={colors.primary} />
-          <Text style={styles.managementText}>Añadir Plataforma a Todos</Text>
-        </Pressable>
-        <Pressable
-          style={[styles.managementBtn, styles.managementBtnSecondary]}
-          onPress={() => navigation.navigate('ManagePlatforms')}>
-          <Icon name="tune" size={22} color={colors.textSecondary} />
-          <Text style={styles.managementTextSecondary}>
-            Gestionar Plataformas
-          </Text>
-        </Pressable>
-      </View>
-
-      <Text style={styles.listLabel}>IDENTIDADES GMAIL</Text>
-
-      {accounts.length === 0 ? (
-        <EmptyState
-          icon="email"
-          title="Sin cuentas"
-          description="Agregá tu primera cuenta Gmail para empezar a trackear plataformas."
-        />
-      ) : (
-        <>
-          <StatusLegend />
-          <FlatList
-            data={accounts}
-            renderItem={renderItem}
-            keyExtractor={item => String(item.id)}
-            contentContainerStyle={[
-              styles.list,
-              {paddingBottom: 100 + insets.bottom},
-            ]}
-            showsVerticalScrollIndicator={false}
+    <View style={styles.page}>
+      <FlatList
+        data={matches}
+        ListHeaderComponent={header}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+        keyExtractor={match => `${match.account.id}-${match.platform.platform_id}`}
+        renderItem={({item, index}) => (
+          <PlatformRow
+            match={item}
+            first={index === 0}
+            last={index === matches.length - 1}
+            searching={searching}
+            hidden={hidden}
+            onSelect={match => setSheet({type: 'platform', match})}
           />
-        </>
-      )}
-
-      <View style={[styles.fabContainer, {bottom: 24 + insets.bottom}]}>
-        <FAB onPress={() => navigation.navigate('AddGmail')} />
-      </View>
-
-      <PlatformStatusSheet
-        visible={!!statusTarget}
-        platform={statusTarget?.platform || null}
-        email={
-          statusTarget ? `${statusTarget.account.email_prefix}@gmail.com` : ''
+        )}
+        ListEmptyComponent={
+          account ? (
+            <Text style={styles.empty}>
+              {status !== 'all' || searching
+                ? 'Sin resultados para este filtro.'
+                : 'Todavía no hay plataformas en esta cuenta.'}
+            </Text>
+          ) : null
         }
-        onSelect={handleSelectStatus}
-        onRemove={handleRemovePlatform}
-        onClose={() => setStatusTarget(null)}
+        ListFooterComponent={
+          account ? (
+            <Pressable
+              style={styles.add}
+              accessibilityRole="button"
+              onPress={() => setSheet({type: searching ? 'new' : 'add', account})}
+            >
+              <Feather name="plus" color={colors.primary} size={18} />
+              <Text style={styles.label}>
+                {searching ? 'Agregar cuenta o plataforma' : 'Agregar plataforma'}
+              </Text>
+            </Pressable>
+          ) : null
+        }
       />
-
-      <AddPlatformToAccountSheet
-        visible={!!addTarget}
-        email={addTarget ? `${addTarget.email_prefix}@gmail.com` : ''}
-        availablePlatforms={availablePlatforms}
-        accountPlatformNames={addTargetPlatformNames}
-        onAdd={handleAddPlatform}
-        onClose={() => setAddTarget(null)}
-      />
+      {sheet && (
+        <AccountSheets
+          sheet={sheet}
+          hidden={hidden}
+          onChange={setSheet}
+          onChoose={setIndex}
+        />
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.backgroundDark,
-  },
-  header: {
-    backgroundColor: 'rgba(30, 30, 30, 0.8)',
-    borderBottomWidth: 1,
-    borderBottomColor: colors.borderGoldLight,
-    paddingHorizontal: 24,
-    paddingBottom: 20,
+  page: {flex: 1, backgroundColor: colors.backgroundDark},
+  content: {paddingBottom: 20},
+  heading: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  headerLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 16,
-  },
-  backBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.primaryLight,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  title: {
-    ...typography.h2,
-    color: colors.textPrimary,
-  },
-  managementSection: {
-    paddingHorizontal: 24,
-    paddingTop: 24,
-    paddingBottom: 16,
-    gap: 10,
-  },
-  sectionLabel: {
-    fontFamily: fontFamily.semiBold,
-    fontSize: 12,
-    letterSpacing: 2,
-    color: 'rgba(232, 186, 48, 0.7)',
-    textTransform: 'uppercase',
+    marginLeft: 20,
+    marginRight: 17,
     marginBottom: 8,
   },
-  managementBtn: {
+  title: {
+    flex: 1,
+    fontSize: 22,
+    fontFamily: fontFamily.bold,
+    letterSpacing: -0.6,
+    color: colors.textPrimary,
+  },
+  filters: {paddingHorizontal: 20, gap: 7, paddingBottom: 17},
+  add: {
     flexDirection: 'row',
-    alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
-    paddingVertical: 16,
-    paddingHorizontal: 24,
-    borderRadius: borderRadius.lg,
-    borderWidth: 1,
-    borderColor: colors.borderGold,
-    backgroundColor: colors.primaryLight,
+    alignItems: 'center',
+    gap: 7,
+    padding: 18,
   },
-  managementBtnSecondary: {
-    paddingVertical: 12,
-    borderColor: colors.borderSubtle,
-    backgroundColor: colors.cardDark,
-  },
-  managementText: {
-    fontFamily: fontFamily.bold,
-    fontSize: 14,
-    color: colors.primary,
-  },
-  managementTextSecondary: {
-    fontFamily: fontFamily.semiBold,
-    fontSize: 14,
+  label: {fontSize: 14, fontFamily: fontFamily.medium, color: colors.primary},
+  count: {
+    marginHorizontal: 20,
+    fontFamily: fontFamily.regular,
+    fontSize: 13,
     color: colors.textSecondary,
+    marginBottom: 18,
   },
-  listLabel: {
-    fontFamily: fontFamily.bold,
-    fontSize: 12,
-    color: colors.textMuted,
-    letterSpacing: 1,
-    textTransform: 'uppercase',
-    paddingHorizontal: 24,
-    marginTop: 8,
-    marginBottom: 12,
-  },
-  list: {
-    paddingHorizontal: 24,
-    gap: 16,
-  },
-  fabContainer: {
-    position: 'absolute',
-    right: 24,
+  empty: {
+    fontFamily: fontFamily.regular,
+    fontSize: 15,
+    textAlign: 'center',
+    color: colors.textSecondary,
+    padding: 20,
   },
 });

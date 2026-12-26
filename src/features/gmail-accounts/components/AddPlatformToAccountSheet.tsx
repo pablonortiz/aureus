@@ -66,7 +66,7 @@ export function AddPlatformToAccountSheet({
   };
 
   return (
-    <Modal visible={visible} transparent animationType="fade">
+    <Modal visible={visible} onRequestClose={onClose} transparent animationType="fade">
       <Pressable style={styles.overlay} onPress={onClose}>
         <Pressable
           style={[styles.sheet, {paddingBottom: 20 + insets.bottom}]}

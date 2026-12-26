@@ -27,7 +27,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="AUREUS TASKS"
-                android:textColor="#e8ba30"
+                android:textColor="#bfcbff"
                 android:textSize="14sp"
                 android:textStyle="bold"
                 android:letterSpacing="0.1" />
@@ -57,7 +57,7 @@
     <TextView
         android:layout_width="match_parent"
         android:layout_height="1dp"
-        android:background="#33e8ba30"
+        android:background="#33bfcbff"
         android:layout_marginBottom="10dp" />
 
     <!-- Preview task 1 -->
@@ -80,7 +80,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="Completar informe semanal"
-            android:textColor="#f1f5f9"
+            android:textColor="#f5f5fc"
             android:textSize="13sp" />
 
     </LinearLayout>
@@ -110,7 +110,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Ir al gimnasio"
-                android:textColor="#f1f5f9"
+                android:textColor="#f5f5fc"
                 android:textSize="13sp" />
 
             <TextView
@@ -144,7 +144,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="Revisar presupuesto"
-            android:textColor="#f1f5f9"
+            android:textColor="#f5f5fc"
             android:textSize="13sp" />
 
     </LinearLayout>

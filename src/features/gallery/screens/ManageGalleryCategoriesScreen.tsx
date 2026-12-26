@@ -8,7 +8,6 @@ import {
   TextInput,
   Alert,
   Modal,
-  NativeModules,
 } from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useNavigation} from '@react-navigation/native';
@@ -28,19 +27,6 @@ const COLOR_OPTIONS = [
   '#14b8a6',
 ];
 
-const ICON_OPTIONS = [
-  'folder',
-  'screenshot',
-  'person',
-  'mood',
-  'work',
-  'favorite',
-  'star',
-  'photo',
-];
-
-const {SecureScreen} = NativeModules;
-
 export function ManageGalleryCategoriesScreen() {
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
@@ -58,13 +44,6 @@ export function ManageGalleryCategoriesScreen() {
   const [newName, setNewName] = useState('');
   const [newColor, setNewColor] = useState('#94a3b8');
   const [newIcon, setNewIcon] = useState('folder');
-
-  useEffect(() => {
-    SecureScreen.enable();
-    return () => {
-      SecureScreen.disable();
-    };
-  }, []);
 
   useEffect(() => {
     loadCategories();
@@ -94,6 +73,8 @@ export function ManageGalleryCategoriesScreen() {
       ],
     );
   };
+
+  if (!isUnlocked) return null;
 
   return (
     <View style={styles.container}>

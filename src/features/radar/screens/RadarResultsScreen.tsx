@@ -101,7 +101,7 @@ export function RadarResultsScreen() {
             <Icon name="arrow-back" size={22} color={colors.textPrimary} />
           </Pressable>
           <Text style={styles.headerTitle}>Resultados</Text>
-          <View style={{width: 40}} />
+          <View style={styles.spacer} />
         </View>
 
         {/* Original Query Card */}
@@ -219,6 +219,7 @@ export function RadarResultsScreen() {
 }
 
 const styles = StyleSheet.create({
+  spacer:{width:40},
   container: {
     flex: 1,
     backgroundColor: colors.backgroundDark,

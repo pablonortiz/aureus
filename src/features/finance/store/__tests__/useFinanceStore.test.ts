@@ -12,6 +12,7 @@ const mockExecute = jest.fn();
 jest.mock('../../../../core/database', () => ({
   getDatabase: () => ({
     execute: mockExecute,
+    transaction: (callback: (transaction: {execute: typeof mockExecute}) => Promise<void>) => callback({execute: mockExecute}),
     executeSync: jest.fn(),
     close: jest.fn(),
   }),

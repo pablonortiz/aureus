@@ -2,7 +2,7 @@ import React, {useState, useEffect, useCallback} from 'react';
 import {StyleSheet, Text, View, ScrollView, TextInput, Alert} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {colors, fontFamily, borderRadius} from '../../../core/theme';
+import {spacing, colors, fontFamily, borderRadius} from '../../../core/theme';
 import {Header, Button, Icon} from '../../../core/components';
 import {useFinanceStore} from '../store/useFinanceStore';
 
@@ -131,7 +131,7 @@ export function FinanceSettingsScreen() {
         </View>
 
         {/* Lookahead section */}
-        <Text style={[styles.sectionLabel, {marginTop: 28}]}>PAGOS RECURRENTES</Text>
+        <Text style={[styles.sectionLabel, {marginTop: spacing['2xl']}]}>PAGOS RECURRENTES</Text>
         <View style={styles.card}>
           <View style={styles.cardHeader}>
             <View style={[styles.iconWrap, {backgroundColor: colors.primaryLight}]}>
@@ -160,7 +160,7 @@ export function FinanceSettingsScreen() {
           icon="save"
           loading={saving}
           fullWidth
-          style={{marginTop: 32}}
+          style={{marginTop: spacing['3xl']}}
         />
       </ScrollView>
     </View>
@@ -179,7 +179,7 @@ const styles = StyleSheet.create({
     fontFamily: fontFamily.bold,
     fontSize: 12,
     letterSpacing: 2,
-    color: 'rgba(232, 186, 48, 0.6)',
+    color: 'rgba(191, 203, 255, 0.6)',
     textTransform: 'uppercase',
     marginBottom: 12,
   },

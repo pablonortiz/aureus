@@ -1,4 +1,4 @@
-import React, {useState, useCallback, useEffect} from 'react';
+import React, {useState, useCallback, useEffect, useMemo} from 'react';
 import {StyleSheet, Text, View, ScrollView, Pressable} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
@@ -32,7 +32,8 @@ export function PendingForecastScreen() {
     useFinanceStore();
 
   const now = new Date();
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const today = useMemo(() => new Date(midnight), [midnight]);
 
   const [viewYear, setViewYear] = useState(now.getFullYear());
   const [viewMonth, setViewMonth] = useState(now.getMonth()); // 0-indexed
@@ -168,7 +169,7 @@ export function PendingForecastScreen() {
           <Pressable
             onPress={goToPrevMonth}
             hitSlop={12}
-            style={{opacity: isCurrentViewMonth ? 0.3 : 1}}>
+            style={isCurrentViewMonth && styles.disabled}>
             <Icon name="chevron-left" size={22} color={colors.primary} />
           </Pressable>
           <Text style={styles.monthLabel}>{monthLabel}</Text>
@@ -259,7 +260,7 @@ export function PendingForecastScreen() {
                   postPendingBalance < 0 && styles.summaryAmountRed,
                 ]}>
                 {postPendingBalance < 0 ? '-' : ''}
-                {formatArs(postPendingBalance)}
+                {postPendingBalance < 0 ? '−' : ''}{formatArs(postPendingBalance)}
               </Text>
             </View>
           </View>
@@ -321,6 +322,7 @@ export function PendingForecastScreen() {
 const CELL_SIZE = 44;
 
 const styles = StyleSheet.create({
+  disabled: {opacity: 0.3},
   container: {
     flex: 1,
     backgroundColor: colors.backgroundDark,

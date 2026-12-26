@@ -1,8 +1,8 @@
 import React from 'react';
-import {StyleSheet, View, Image, Pressable, Text} from 'react-native';
-import {colors, fontFamily, borderRadius} from '../../../core/theme';
+import {StyleSheet, View, Pressable, Text} from 'react-native';
+import {colors, fontFamily} from '../../../core/theme';
 import {Icon} from '../../../core/components';
-import {vaultService} from '../services/vaultService';
+import {MediaPreview} from './MediaPreview';
 import type {GalleryMedia} from '../../../core/types';
 
 interface MediaThumbnailProps {
@@ -32,25 +32,19 @@ export function MediaThumbnail({
   onLongPress,
   size,
 }: MediaThumbnailProps) {
-  const uri =
-    item.media_type === 'video'
-      ? vaultService.getThumbnailUri(item.filename)
-      : vaultService.getFileUri(item.vault_path);
-
   const categories = item.categories || [];
   const visibleCats = categories.slice(0, MAX_VISIBLE_CHIPS);
   const overflowCount = categories.length - MAX_VISIBLE_CHIPS;
 
   return (
     <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={item.original_name}
+      accessibilityState={{selected}}
       onPress={onPress}
       onLongPress={onLongPress}
       style={[styles.container, {width: size, height: size}]}>
-      <Image
-        source={{uri}}
-        style={styles.image}
-        resizeMode="cover"
-      />
+      <MediaPreview file={item}/>
 
       {/* Category chips strip */}
       {categories.length > 0 && (
@@ -90,7 +84,7 @@ export function MediaThumbnail({
       {/* Favorite heart */}
       {item.is_favorite && (
         <View style={styles.favoriteBadge}>
-          <Icon name="favorite" size={14} color="#ef4444" />
+          <Icon name="favorite" size={16} color={colors.white} />
         </View>
       )}
 
@@ -109,7 +103,7 @@ export function MediaThumbnail({
 
 const styles = StyleSheet.create({
   container: {
-    borderRadius: borderRadius.sm,
+    borderRadius: 1,
     overflow: 'hidden',
     backgroundColor: colors.surfaceDark,
   },
@@ -168,8 +162,10 @@ const styles = StyleSheet.create({
   },
   favoriteBadge: {
     position: 'absolute',
-    top: 4,
-    right: 4,
+    top: 7,
+    right: 7,
+    backgroundColor: 'rgba(0,0,0,0.25)',
+    padding:2,borderRadius:12,
   },
   checkbox: {
     position: 'absolute',
@@ -190,9 +186,9 @@ const styles = StyleSheet.create({
   },
   selectedOverlay: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(232, 186, 48, 0.2)',
+    backgroundColor: 'rgba(191, 203, 255, 0.2)',
     borderWidth: 2,
     borderColor: colors.primary,
-    borderRadius: borderRadius.sm,
+    borderRadius: 1,
   },
 });

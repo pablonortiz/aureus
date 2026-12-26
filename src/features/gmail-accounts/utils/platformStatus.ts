@@ -23,7 +23,7 @@ export const PLATFORM_STATUS_META: Record<PlatformStatus, PlatformStatusMeta> = 
     singular: 'pendiente',
     plural: 'pendientes',
     hint: 'Todavía no la creaste con este mail',
-    color: colors.primary,
+    color: colors.peach,
     icon: 'radio-button-unchecked',
   },
   created: {

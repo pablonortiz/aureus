@@ -19,11 +19,11 @@ export function Header({title, onBack, rightIcon, onRightPress}: HeaderProps) {
       <View style={styles.content}>
         <View style={styles.left}>
           {onBack && (
-            <Pressable onPress={onBack} style={styles.backButton}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Volver" onPress={onBack} style={styles.backButton}>
               <Icon name="chevron-left" size={24} color={colors.primary} />
             </Pressable>
           )}
-          <Text style={styles.title}>{title}</Text>
+          <Text numberOfLines={2} adjustsFontSizeToFit style={styles.title}>{title}</Text>
         </View>
         {rightIcon && (
           <Pressable onPress={onRightPress} style={styles.rightButton}>
@@ -37,7 +37,7 @@ export function Header({title, onBack, rightIcon, onRightPress}: HeaderProps) {
 
 const styles = StyleSheet.create({
   container: {
-    backgroundColor: 'rgba(30, 30, 30, 0.8)',
+    backgroundColor: colors.backgroundDark,
     borderBottomWidth: 1,
     borderBottomColor: colors.borderGoldLight,
     paddingHorizontal: 24,
@@ -49,6 +49,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   left: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 16,
@@ -62,6 +63,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   title: {
+    flexShrink: 1,
     ...typography.h3,
     color: colors.textPrimary,
   },

@@ -1,12 +1,12 @@
 import {TextStyle} from 'react-native';
 
 export const fontFamily = {
-  light: 'Manrope-Light',
-  regular: 'Manrope-Regular',
-  medium: 'Manrope-Medium',
-  semiBold: 'Manrope-SemiBold',
-  bold: 'Manrope-Bold',
-  extraBold: 'Manrope-ExtraBold',
+  light: 'DMSans-Light',
+  regular: 'DMSans-Regular',
+  medium: 'DMSans-Medium',
+  semiBold: 'DMSans-SemiBold',
+  bold: 'DMSans-Bold',
+  extraBold: 'DMSans-ExtraBold',
 } as const;
 
 export const typography: Record<string, TextStyle> = {

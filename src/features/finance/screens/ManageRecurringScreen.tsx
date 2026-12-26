@@ -3,7 +3,7 @@ import {StyleSheet, Text, View, FlatList, Pressable, Switch, Alert} from 'react-
 import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {colors, typography, fontFamily, borderRadius} from '../../../core/theme';
+import {colors, fontFamily, borderRadius} from '../../../core/theme';
 import {Header, Icon, EmptyState, Button} from '../../../core/components';
 import {useFinanceStore} from '../store/useFinanceStore';
 import type {FinanceRecurring} from '../../../core/types';

@@ -88,7 +88,7 @@ export function FocusScreen() {
         intervalRef.current = setInterval(() => {
           const currentBreak = useFocusStore.getState().breakSeconds;
           if (currentBreak <= 1) {
-            useFocusStore.getState().completeBreak();
+            completeBreak();
             Alert.alert('Descanso terminado', '¡Arrancá la siguiente sesión!');
           } else {
             useFocusStore.setState({breakSeconds: currentBreak - 1});
@@ -109,7 +109,7 @@ export function FocusScreen() {
         clearInterval(intervalRef.current);
       }
     };
-  }, [isRunning, timerSeconds, isBreak, breakSeconds]);
+  }, [isRunning, timerSeconds, isBreak, breakSeconds, completeBreak, completeSession, setIsRunning, setTimerSeconds]);
 
   const handleAddTask = async () => {
     if (!newTask.trim()) return;
@@ -135,9 +135,6 @@ export function FocusScreen() {
 
   const completedTasks = tasks.filter(t => t.is_completed).length;
   const displaySeconds = isBreak ? breakSeconds : timerSeconds;
-  const progress = isBreak
-    ? breakSeconds / (breakDuration * 60)
-    : timerSeconds / (sessionDuration * 60);
   const ringColor = isBreak ? colors.successGreen : (isRunning ? colors.primary : colors.borderGold);
   const timerLabel = isBreak
     ? `DESCANSO (${breakDuration} min)`

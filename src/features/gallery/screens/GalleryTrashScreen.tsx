@@ -7,7 +7,6 @@ import {
   FlatList,
   Image,
   Alert,
-  NativeModules,
 } from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useNavigation} from '@react-navigation/native';
@@ -17,38 +16,22 @@ import {GalleryHeader} from '../components/GalleryHeader';
 import {vaultService} from '../services/vaultService';
 import {useGalleryStore} from '../store/useGalleryStore';
 
-function daysRemaining(trashedAt: string): number {
-  const trashed = new Date(trashedAt.replace(' ', 'T')).getTime();
-  const expiry = trashed + 30 * 24 * 60 * 60 * 1000;
-  const now = Date.now();
-  return Math.max(0, Math.ceil((expiry - now) / (24 * 60 * 60 * 1000)));
-}
-
 function formatFileSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-const {SecureScreen} = NativeModules;
-
 export function GalleryTrashScreen() {
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
 
-  useEffect(() => {
-    SecureScreen.enable();
-    return () => {
-      SecureScreen.disable();
-    };
-  }, []);
   const {
     isUnlocked,
     trashedMedia,
     loadTrash,
     restoreMedia,
     permanentDelete,
-    cleanupExpiredTrash,
   } = useGalleryStore();
 
   // Navigate back when gallery is locked
@@ -59,8 +42,8 @@ export function GalleryTrashScreen() {
   }, [isUnlocked, navigation]);
 
   useEffect(() => {
-    cleanupExpiredTrash().then(() => loadTrash());
-  }, [cleanupExpiredTrash, loadTrash]);
+    loadTrash();
+  }, [loadTrash]);
 
   const handleRestore = (id: number) => {
     restoreMedia([id]);
@@ -97,6 +80,8 @@ export function GalleryTrashScreen() {
     );
   };
 
+  if (!isUnlocked) return null;
+
   return (
     <View style={styles.container}>
       <GalleryHeader
@@ -114,7 +99,7 @@ export function GalleryTrashScreen() {
           <Icon name="delete-outline" size={48} color={colors.textMuted} />
           <Text style={styles.emptyText}>Papelera vacía</Text>
           <Text style={styles.emptySubtext}>
-            Los archivos eliminados aparecen aquí por 30 días
+            Los archivos quedan acá hasta que vacíes la papelera.
           </Text>
         </View>
       ) : (
@@ -123,7 +108,6 @@ export function GalleryTrashScreen() {
           keyExtractor={item => item.id.toString()}
           contentContainerStyle={[styles.list, {paddingBottom: 16 + insets.bottom}]}
           renderItem={({item}) => {
-            const days = daysRemaining(item.trashed_at || '');
             const uri =
               item.media_type === 'video'
                 ? vaultService.getThumbnailUri(item.filename)
@@ -141,8 +125,7 @@ export function GalleryTrashScreen() {
                     {item.original_name}
                   </Text>
                   <Text style={styles.trashMeta}>
-                    {formatFileSize(item.file_size)} · Se elimina en {days}{' '}
-                    {days === 1 ? 'día' : 'días'}
+                    {formatFileSize(item.file_size)}
                   </Text>
                 </View>
                 <View style={styles.trashActions}>

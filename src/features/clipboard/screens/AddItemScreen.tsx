@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import {useNavigation, useRoute} from '@react-navigation/native';
 import type {RouteProp} from '@react-navigation/native';
-import {colors, fontFamily, borderRadius} from '../../../core/theme';
+import {spacing, colors, fontFamily, borderRadius} from '../../../core/theme';
 import {Button, Header, Icon} from '../../../core/components';
 import {useClipboardStore} from '../store/useClipboardStore';
 import type {RootStackParamList} from '../../../app/navigation/types';
@@ -99,7 +99,7 @@ export function AddItemScreen() {
   return (
     <View style={styles.container}>
       <Header
-        title={isPrivate ? 'Nuevo Item Privado' : 'Nuevo Item'}
+        title={isPrivate ? 'Guardar en privado' : 'Guardar en Clipboard'}
         onBack={() => navigation.goBack()}
       />
 
@@ -161,7 +161,7 @@ export function AddItemScreen() {
         {/* URL (link only) */}
         {type === 'link' && (
           <>
-            <Text style={[styles.label, {marginTop: 20}]}>URL</Text>
+            <Text style={[styles.label, {marginTop: spacing.xl}]}>URL</Text>
             <View style={styles.inputWrapper}>
               <TextInput
                 style={styles.textInput}
@@ -179,7 +179,7 @@ export function AddItemScreen() {
         {/* Content (note only) */}
         {type === 'note' && (
           <>
-            <Text style={[styles.label, {marginTop: 20}]}>Contenido</Text>
+            <Text style={[styles.label, {marginTop: spacing.xl}]}>Contenido</Text>
             <View style={[styles.inputWrapper, styles.multilineWrapper]}>
               <TextInput
                 style={[styles.textInput, styles.multilineInput]}
@@ -196,7 +196,7 @@ export function AddItemScreen() {
         )}
 
         {/* Folder Selection */}
-        <Text style={[styles.label, {marginTop: 20}]}>Carpeta</Text>
+        <Text style={[styles.label, {marginTop: spacing.xl}]}>Carpeta</Text>
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -249,7 +249,7 @@ export function AddItemScreen() {
         </ScrollView>
 
         {/* Tags Multi-select */}
-        <Text style={[styles.label, {marginTop: 20}]}>Tags</Text>
+        <Text style={[styles.label, {marginTop: spacing.xl}]}>Tags</Text>
         <View style={styles.tagsWrap}>
           {tags.map(t => (
             <Pressable
@@ -318,7 +318,7 @@ export function AddItemScreen() {
           icon="save"
           loading={loading}
           fullWidth
-          style={{marginTop: 32}}
+          style={{marginTop: spacing['3xl']}}
         />
       </ScrollView>
     </View>
@@ -406,7 +406,7 @@ const styles = StyleSheet.create({
     borderRadius: borderRadius.full,
     backgroundColor: colors.primaryLight,
     borderWidth: 1,
-    borderColor: 'rgba(232, 186, 48, 0.2)',
+    borderColor: 'rgba(191, 203, 255, 0.2)',
   },
   chipActive: {
     backgroundColor: colors.primary,

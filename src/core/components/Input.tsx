@@ -6,10 +6,9 @@ import {Icon} from './Icon';
 interface InputProps extends TextInputProps {
   icon?: string;
   rightIcon?: string;
-  onRightIconPress?: () => void;
 }
 
-export function Input({icon, rightIcon, onRightIconPress, style, ...props}: InputProps) {
+export function Input({icon, rightIcon, style, ...props}: InputProps) {
   return (
     <View style={[styles.container, style as any]}>
       {icon && <Icon name={icon} size={20} color={colors.textMuted} />}

@@ -2,20 +2,48 @@ import {open, type DB} from '@op-engineering/op-sqlite';
 
 let db: DB | null = null;
 
-export function getDatabase(): DB {
-  if (db) {
-    return db;
-  }
+let initialized = false;
 
-  db = open({name: 'aureus.db'});
-
-  runMigrations(db);
+export function openStorage():DB {
+  if (!db) db=open({name:'aureus.db'});
   return db;
 }
 
-function runMigrations(database: DB): void {
-  database.executeSync('PRAGMA foreign_keys = ON;');
+export function getDatabase(): DB {
+  const connection=openStorage();
+  if (initialized) return connection;
 
+  try {
+    connection.executeSync('PRAGMA foreign_keys = ON');
+    connection.executeSync('BEGIN IMMEDIATE');
+    try {
+      runMigrations(connection);
+      connection.executeSync('COMMIT');
+    } catch (error) {
+      connection.executeSync('ROLLBACK');
+      throw error;
+    }
+    initialized = true;
+    return connection;
+  } catch (error) {
+    closeDatabase();
+    throw error;
+  }
+}
+
+function addColumns(database: DB, table: string, definitions: string[]) {
+  const rows = database.executeSync(`PRAGMA table_info(${table})`).rows;
+  const existing = new Set(rows.map(column => column.name));
+  for (const definition of definitions) {
+    const name = definition.split(' ')[0];
+    if (!existing.has(name)) {
+      database.executeSync(`ALTER TABLE ${table} ADD COLUMN ${definition}`);
+    }
+  }
+  return existing;
+}
+
+function runMigrations(database: DB): void {
   // App settings
   database.executeSync(`
     CREATE TABLE IF NOT EXISTS app_settings (
@@ -54,19 +82,14 @@ function runMigrations(database: DB): void {
     );
   `);
 
-  // Gmail: two-state is_registered → three-state status (pending/created/finished).
-  // The ALTER only succeeds on databases created before the column existed, so the
-  // backfill runs exactly once: what used to be crossed out is now "finished".
-  try {
-    database.executeSync(
-      "ALTER TABLE gmail_platform_status ADD COLUMN status TEXT DEFAULT 'pending'",
-    );
+  const gmailColumns = addColumns(database, 'gmail_platform_status', [
+    "status TEXT DEFAULT 'pending'",
+  ]);
+  if (!gmailColumns.has('status')) {
     database.executeSync(
       `UPDATE gmail_platform_status
        SET status = CASE WHEN is_registered = 1 THEN 'finished' ELSE 'pending' END`,
     );
-  } catch (_e) {
-    // Column already exists — already migrated
   }
 
   // Clipboard module
@@ -93,6 +116,12 @@ function runMigrations(database: DB): void {
   `);
 
   database.executeSync(`
+    CREATE TABLE IF NOT EXISTS clipboard_pins (
+      link_id INTEGER PRIMARY KEY REFERENCES clipboard_links(id) ON DELETE CASCADE
+    );
+  `);
+
+  database.executeSync(`
     CREATE TABLE IF NOT EXISTS clipboard_tags (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT NOT NULL UNIQUE
@@ -107,22 +136,10 @@ function runMigrations(database: DB): void {
     );
   `);
 
-  // Add is_private to clipboard_tags (idempotent)
-  try {
-    database.executeSync(
-      'ALTER TABLE clipboard_tags ADD COLUMN is_private INTEGER DEFAULT 0',
-    );
-  } catch (_e) {
-    // Column already exists
-  }
-  // Allow same tag name in public and private (unique on name+is_private)
-  try {
-    database.executeSync(
-      'CREATE UNIQUE INDEX IF NOT EXISTS idx_tags_name_private ON clipboard_tags (name, is_private)',
-    );
-  } catch (_e) {
-    // Index already exists
-  }
+  addColumns(database, 'clipboard_tags', ['is_private INTEGER DEFAULT 0']);
+  database.executeSync(
+    'CREATE UNIQUE INDEX IF NOT EXISTS idx_tags_name_private ON clipboard_tags (name, is_private)',
+  );
 
   // Clipboard folders
   database.executeSync(`
@@ -136,32 +153,23 @@ function runMigrations(database: DB): void {
     );
   `);
 
-  // Add new columns to clipboard_links (idempotent)
-  const clipboardAlterColumns = [
-    'ALTER TABLE clipboard_links ADD COLUMN folder_id INTEGER REFERENCES clipboard_folders(id)',
-    "ALTER TABLE clipboard_links ADD COLUMN type TEXT DEFAULT 'link'",
-    'ALTER TABLE clipboard_links ADD COLUMN content TEXT',
-  ];
-  for (const sql of clipboardAlterColumns) {
-    try {
-      database.executeSync(sql);
-    } catch (_e) {
-      // Column already exists — ignore
-    }
+  const linkColumns = addColumns(database, 'clipboard_links', [
+    'folder_id INTEGER REFERENCES clipboard_folders(id)',
+    "type TEXT DEFAULT 'link'",
+    'content TEXT',
+  ]);
+  if (!linkColumns.has('folder_id')) {
+    database.executeSync(
+      'INSERT OR IGNORE INTO clipboard_folders (name, icon) SELECT name, icon FROM clipboard_categories',
+    );
+    database.executeSync(
+      `UPDATE clipboard_links SET folder_id = (
+        SELECT cf.id FROM clipboard_folders cf
+        JOIN clipboard_categories cc ON cc.name = cf.name
+        WHERE cc.id = clipboard_links.category_id
+      ) WHERE category_id IS NOT NULL`,
+    );
   }
-
-  // Migrate existing categories to folders
-  database.executeSync(
-    'INSERT OR IGNORE INTO clipboard_folders (name, icon) SELECT name, icon FROM clipboard_categories',
-  );
-  // Migrate category_id → folder_id for existing links
-  database.executeSync(
-    `UPDATE clipboard_links SET folder_id = (
-      SELECT cf.id FROM clipboard_folders cf
-      JOIN clipboard_categories cc ON cc.name = cf.name
-      WHERE cc.id = clipboard_links.category_id
-    ) WHERE folder_id IS NULL AND category_id IS NOT NULL`,
-  );
 
   // Seed default folders if none exist
   const folderCount = database.executeSync(
@@ -225,6 +233,13 @@ function runMigrations(database: DB): void {
     );
   `);
 
+  database.executeSync(`
+    CREATE TABLE IF NOT EXISTS finance_imports (
+      source_key TEXT PRIMARY KEY,
+      transaction_id INTEGER NOT NULL UNIQUE REFERENCES finance_transactions(id) ON DELETE CASCADE
+    );
+  `);
+
   // Junction table for multi-category transactions
   database.executeSync(`
     CREATE TABLE IF NOT EXISTS finance_transaction_categories (
@@ -234,20 +249,12 @@ function runMigrations(database: DB): void {
     );
   `);
 
-  // Finance: add currency, status, recurring_id columns (idempotent)
-  const alterColumns = [
-    "ALTER TABLE finance_transactions ADD COLUMN currency TEXT DEFAULT 'ARS'",
-    "ALTER TABLE finance_transactions ADD COLUMN status TEXT DEFAULT 'confirmed'",
-    'ALTER TABLE finance_transactions ADD COLUMN recurring_id INTEGER',
-    'ALTER TABLE finance_transactions ADD COLUMN exchange_rate REAL',
-  ];
-  for (const sql of alterColumns) {
-    try {
-      database.executeSync(sql);
-    } catch (_e) {
-      // Column already exists — ignore
-    }
-  }
+  addColumns(database, 'finance_transactions', [
+    "currency TEXT DEFAULT 'ARS'",
+    "status TEXT DEFAULT 'confirmed'",
+    'recurring_id INTEGER',
+    'exchange_rate REAL',
+  ]);
 
   // Finance recurring table
   database.executeSync(`
@@ -271,21 +278,13 @@ function runMigrations(database: DB): void {
     );
   `);
 
-  // Finance recurring: add frequency columns (idempotent)
-  const recurringAlterColumns = [
-    "ALTER TABLE finance_recurring ADD COLUMN frequency TEXT DEFAULT 'monthly'",
-    'ALTER TABLE finance_recurring ADD COLUMN total_installments INTEGER',
-    'ALTER TABLE finance_recurring ADD COLUMN start_month INTEGER',
-    'ALTER TABLE finance_recurring ADD COLUMN start_year INTEGER',
-    'ALTER TABLE finance_recurring ADD COLUMN month_of_year INTEGER',
-  ];
-  for (const sql of recurringAlterColumns) {
-    try {
-      database.executeSync(sql);
-    } catch (_e) {
-      // Column already exists — ignore
-    }
-  }
+  addColumns(database, 'finance_recurring', [
+    "frequency TEXT DEFAULT 'monthly'",
+    'total_installments INTEGER',
+    'start_month INTEGER',
+    'start_year INTEGER',
+    'month_of_year INTEGER',
+  ]);
 
   // Source Finder module
   database.executeSync(`
@@ -314,6 +313,15 @@ function runMigrations(database: DB): void {
       index_name TEXT,
       creators TEXT,
       created_at TEXT DEFAULT (datetime('now'))
+    );
+  `);
+
+  database.executeSync(`
+    CREATE TABLE IF NOT EXISTS source_finder_images (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      search_id INTEGER NOT NULL REFERENCES source_finder_searches(id) ON DELETE CASCADE,
+      image_url TEXT NOT NULL,
+      failed INTEGER NOT NULL
     );
   `);
 
@@ -384,14 +392,7 @@ function runMigrations(database: DB): void {
     }
   }
 
-  // Gallery: add notes_normalized column (idempotent)
-  try {
-    database.executeSync(
-      'ALTER TABLE gallery_media ADD COLUMN notes_normalized TEXT',
-    );
-  } catch (_e) {
-    // Column already exists
-  }
+  addColumns(database, 'gallery_media', ['notes_normalized TEXT']);
 
   // Backfill notes_normalized for existing rows
   const notesRows = database.executeSync(
@@ -510,28 +511,13 @@ function runMigrations(database: DB): void {
     }
   }
 
-  // Add task_id column to focus_tasks (idempotent)
-  try {
-    database.executeSync(
-      'ALTER TABLE focus_tasks ADD COLUMN task_id INTEGER REFERENCES tasks(id) ON DELETE SET NULL',
-    );
-  } catch (_e) {
-    // Column already exists
-  }
-
-  // Migrate clipboard_pin → app_pin (one-time)
+  addColumns(database, 'focus_tasks', [
+    'task_id INTEGER REFERENCES tasks(id) ON DELETE SET NULL',
+  ]);
   database.executeSync(
-    "UPDATE app_settings SET key = 'app_pin' WHERE key = 'clipboard_pin'",
+    "UPDATE OR IGNORE app_settings SET key = 'app_pin' WHERE key = 'clipboard_pin'",
   );
 
-  // Seed / migrate finance categories
-  const hasNewCats = database.executeSync(
-    "SELECT COUNT(*) as count FROM finance_categories WHERE name = 'Amors'",
-  );
-  if (hasNewCats.rows[0].count === 0) {
-    // Clear old categories and re-seed
-    database.executeSync('DELETE FROM finance_categories');
-  }
   const result = database.executeSync(
     'SELECT COUNT(*) as count FROM finance_categories',
   );
@@ -578,5 +564,6 @@ export function closeDatabase(): void {
   if (db) {
     db.close();
     db = null;
+    initialized = false;
   }
 }

@@ -2,7 +2,7 @@ import React, {useState, useEffect} from 'react';
 import {StyleSheet, Text, View, Alert, ScrollView, Pressable} from 'react-native';
 import {useNavigation, useRoute} from '@react-navigation/native';
 import type {RouteProp} from '@react-navigation/native';
-import {colors, fontFamily, borderRadius} from '../../../core/theme';
+import {spacing, colors, fontFamily, borderRadius} from '../../../core/theme';
 import {Button, Input, Header, Icon} from '../../../core/components';
 import {useClipboardStore} from '../store/useClipboardStore';
 import type {RootStackParamList} from '../../../app/navigation/types';
@@ -58,7 +58,7 @@ export function AddLinkScreen() {
           onChangeText={setTitle}
         />
 
-        <Text style={[styles.label, {marginTop: 20}]}>URL</Text>
+        <Text style={[styles.label, {marginTop: spacing.xl}]}>URL</Text>
         <Input
           placeholder="https://..."
           value={url}
@@ -67,7 +67,7 @@ export function AddLinkScreen() {
           keyboardType="url"
         />
 
-        <Text style={[styles.label, {marginTop: 20}]}>Carpeta</Text>
+        <Text style={[styles.label, {marginTop: spacing.xl}]}>Carpeta</Text>
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -120,7 +120,7 @@ export function AddLinkScreen() {
           icon="save"
           loading={loading}
           fullWidth
-          style={{marginTop: 32}}
+          style={{marginTop: spacing['3xl']}}
         />
       </ScrollView>
     </View>
@@ -150,7 +150,7 @@ const styles = StyleSheet.create({
     borderRadius: borderRadius.full,
     backgroundColor: colors.primaryLight,
     borderWidth: 1,
-    borderColor: 'rgba(232, 186, 48, 0.2)',
+    borderColor: 'rgba(191, 203, 255, 0.2)',
   },
   catOptionActive: {
     backgroundColor: colors.primary,

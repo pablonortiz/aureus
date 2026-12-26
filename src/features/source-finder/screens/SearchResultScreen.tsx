@@ -6,7 +6,6 @@ import {
   ScrollView,
   Image,
   Pressable,
-  Linking,
   ActivityIndicator,
   Clipboard,
   Alert,
@@ -20,15 +19,16 @@ import {Icon} from '../../../core/components';
 import type {RootStackParamList} from '../../../app/navigation/types';
 import type {SourceResult} from '../../../core/types';
 import {useSourceFinderStore} from '../store/useSourceFinderStore';
+import {ImageFallback,openPublicImage} from '../components/ImageFallback';
 
 function getSimilarityColor(similarity: number): string {
   if (similarity >= 90) {
-    return '#22c55e';
+    return colors.successGreen;
   }
   if (similarity >= 70) {
-    return '#e8ba30';
+    return colors.peach;
   }
-  return '#ef4444';
+  return colors.dangerRed;
 }
 
 function getSimilarityIcon(similarity: number): string {
@@ -88,7 +88,7 @@ function ResultItem({result}: {result: SourceResult}) {
         <Pressable
           onPress={e => {
             e.stopPropagation();
-            Linking.openURL(result.source_url!);
+            openPublicImage(result.source_url!);
           }}
           style={({pressed}) => [
             styles.openBtn,
@@ -109,7 +109,7 @@ export function SearchResultScreen() {
   const route = useRoute<RouteProp<RootStackParamList, 'SearchResult'>>();
   const {searchId} = route.params;
 
-  const {currentResults, loadResults, searches, loadSearches} =
+  const {currentResults, currentImages, loadError, loadResults, searches, loadSearches} =
     useSourceFinderStore();
   const [loading, setLoading] = useState(true);
 
@@ -130,25 +130,24 @@ export function SearchResultScreen() {
     [searches, searchId],
   );
 
-  // Group results by image_url
-  const groupedResults = useMemo(() => {
+  const photos = useMemo(() => {
     const groups = new Map<string, SourceResult[]>();
-    for (const r of currentResults) {
-      const existing = groups.get(r.image_url) || [];
-      existing.push(r);
-      groups.set(r.image_url, existing);
+    for (const result of currentResults) {
+      const matches = groups.get(result.image_url);
+      if (matches) {
+        matches.push(result);
+      } else {
+        groups.set(result.image_url, [result]);
+      }
     }
-    return Array.from(groups.entries());
-  }, [currentResults]);
-
-  // Collect all unique image URLs from the search (even those without results)
-  const allImageUrls = useMemo(() => {
-    const urls = new Set<string>();
-    for (const r of currentResults) {
-      urls.add(r.image_url);
+    if (!currentImages.length) {
+      return Array.from(groups, ([url, results]) => ({url, results, failed: false}));
     }
-    return Array.from(urls);
-  }, [currentResults]);
+    return currentImages.map(image => ({
+      ...image,
+      results: groups.get(image.url) || [],
+    }));
+  }, [currentResults, currentImages]);
 
   if (loading) {
     return (
@@ -169,7 +168,7 @@ export function SearchResultScreen() {
           <Icon name="arrow-back" size={22} color={colors.textPrimary} />
         </Pressable>
         <Text style={styles.headerTitle}>Resultado</Text>
-        <View style={{width: 36}} />
+        <View style={styles.spacer} />
       </View>
 
       <ScrollView
@@ -193,18 +192,18 @@ export function SearchResultScreen() {
         )}
 
         {/* Results by Image */}
-        {allImageUrls.length === 0 && groupedResults.length === 0 && (
+        {photos.length === 0 && (
           <View style={styles.noResults}>
             <Icon name="image-not-supported" size={40} color={colors.textMuted} />
             <Text style={styles.noResultsText}>
-              No se encontraron resultados
+              {loadError ? 'No se pudo cargar la búsqueda' : 'No hay resultados guardados'}
             </Text>
           </View>
         )}
 
-        {(groupedResults.length > 0 ? groupedResults : allImageUrls.map(url => [url, []] as [string, SourceResult[]])).map(
-          ([imageUrl, results], index) => (
-            <View key={imageUrl} style={styles.imageSection}>
+        {photos.map(
+          ({url: imageUrl, results, failed}, index) => (
+            <View key={index + imageUrl} style={styles.imageSection}>
               <Text style={styles.imageSectionLabel}>
                 IMAGEN {index + 1}
               </Text>
@@ -222,14 +221,7 @@ export function SearchResultScreen() {
                   ))}
                 </View>
               ) : (
-                <View style={styles.noMatchCard}>
-                  <Icon
-                    name="search-off"
-                    size={18}
-                    color={colors.textMuted}
-                  />
-                  <Text style={styles.noMatchText}>Sin resultados</Text>
-                </View>
+                <ImageFallback searchId={searchId} url={imageUrl} failed={failed}/>
               )}
             </View>
           ),
@@ -240,6 +232,7 @@ export function SearchResultScreen() {
 }
 
 const styles = StyleSheet.create({
+  spacer:{width:36},
   container: {
     flex: 1,
     backgroundColor: colors.backgroundDark,
@@ -302,7 +295,7 @@ const styles = StyleSheet.create({
     fontFamily: fontFamily.bold,
     fontSize: 11,
     letterSpacing: 2,
-    color: 'rgba(232, 186, 48, 0.6)',
+    color: 'rgba(191, 203, 255, 0.6)',
     textTransform: 'uppercase',
     marginBottom: 10,
   },
@@ -387,21 +380,6 @@ const styles = StyleSheet.create({
   noResultsText: {
     fontFamily: fontFamily.medium,
     fontSize: 14,
-    color: colors.textMuted,
-  },
-  noMatchCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: colors.surfaceDark,
-    borderRadius: borderRadius.md,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-  },
-  noMatchText: {
-    fontFamily: fontFamily.medium,
-    fontSize: 13,
     color: colors.textMuted,
   },
 });

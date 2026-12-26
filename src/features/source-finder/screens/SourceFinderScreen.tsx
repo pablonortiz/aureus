@@ -147,9 +147,14 @@ export function SourceFinderScreen() {
   };
 
   const handleSaveKey = async () => {
-    await saveApiKey(keyInput.trim());
-    setKeyModalVisible(false);
-    Alert.alert('Listo', 'API key guardada correctamente.');
+    try {
+      await saveApiKey(keyInput.trim());
+      setKeyModalVisible(false);
+      setKeyInput('');
+      Alert.alert('Listo','Se guardó la clave de SauceNAO.');
+    } catch {
+      Alert.alert('No se pudo guardar la clave','Volvé a intentarlo.');
+    }
   };
 
   return (
@@ -188,7 +193,7 @@ export function SourceFinderScreen() {
           <Icon name="link" size={18} color={colors.textMuted} />
           <TextInput
             style={styles.input}
-            placeholder="Pegar link de Twitter/X..."
+            placeholder="Pegá un enlace público de X"
             placeholderTextColor={colors.textMuted}
             value={url}
             onChangeText={setUrl}
@@ -244,8 +249,7 @@ export function SourceFinderScreen() {
               </View>
               <Text style={styles.emptyTitle}>Sin búsquedas</Text>
               <Text style={styles.emptyDesc}>
-                Pegá un link de Twitter/X con imágenes para identificar manga,
-                anime y más.
+                Usá un post público con imágenes. La consulta usa FxTwitter y envía las URL de las imágenes a SauceNAO.
               </Text>
             </View>
           ) : null
@@ -262,7 +266,7 @@ export function SourceFinderScreen() {
       />
 
       {/* API Key Modal */}
-      <Modal visible={keyModalVisible} transparent animationType="fade">
+      <Modal visible={keyModalVisible} transparent animationType="fade" onRequestClose={()=>setKeyModalVisible(false)}>
         <View style={styles.overlay}>
           <View style={styles.modal}>
             <Pressable
@@ -281,6 +285,7 @@ export function SourceFinderScreen() {
             </Text>
 
             <TextInput
+              secureTextEntry
               style={styles.keyInput}
               placeholder="Pegar API key..."
               placeholderTextColor={colors.textMuted}
@@ -421,7 +426,7 @@ const styles = StyleSheet.create({
     fontFamily: fontFamily.bold,
     fontSize: 11,
     letterSpacing: 2,
-    color: 'rgba(232, 186, 48, 0.6)',
+    color: 'rgba(191, 203, 255, 0.6)',
     textTransform: 'uppercase',
     marginBottom: 12,
     marginTop: 4,

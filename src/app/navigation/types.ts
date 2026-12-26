@@ -2,15 +2,16 @@ import type {NavigatorScreenParams} from '@react-navigation/native';
 
 export type RootStackParamList = {
   MainTabs: NavigatorScreenParams<MainTabParamList>;
-  GmailAccounts: undefined;
-  AddGmail: undefined;
+  Settings: undefined;
+  Backup: undefined;
+  Profile: undefined;
+  RecentActivity: undefined;
+  AddGmail: {accountId: number} | undefined;
   AddPlatform: undefined;
   ManagePlatforms: undefined;
-  Clipboard: undefined;
   AddLink: {isPrivate?: boolean};
   AddItem: {isPrivate?: boolean; folderId?: number};
   EditItem: {itemId: number};
-  FolderView: {folderId: number; folderName: string};
   ManageFolders: undefined;
   ManageTags: undefined;
   ManageCategories: undefined;
@@ -18,6 +19,7 @@ export type RootStackParamList = {
   Focus: undefined;
   FocusSettings: undefined;
   Finance: undefined;
+  ReportImport: undefined;
   AddTransaction: {
     pendingTransactionId?: number;
     prefillTitle?: string;
@@ -33,9 +35,7 @@ export type RootStackParamList = {
   AddRecurring: {recurringId?: number; defaultFrequency?: 'monthly' | 'installment' | 'annual'} | undefined;
   SourceFinder: undefined;
   SearchResult: {searchId: number};
-  Calculator: undefined;
   Gallery: undefined;
-  GalleryFolder: {folderId: number; folderName: string};
   MediaViewer: {mediaId: number};
   ManageGalleryCategories: undefined;
   GalleryTrash: undefined;
@@ -49,8 +49,8 @@ export type RootStackParamList = {
 };
 
 export type MainTabParamList = {
-  Inicio: undefined;
-  Modulos: undefined;
-  Perfil: undefined;
+  Cuentas: undefined;
+  Clipboard: undefined;
+  Calculadora: undefined;
   Mas: undefined;
 };

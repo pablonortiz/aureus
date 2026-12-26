@@ -1,4 +1,5 @@
 import {useState, useCallback} from 'react';
+import {Alert} from 'react-native';
 import {getDatabase} from '../../../core/database';
 
 export interface StorageStats {
@@ -13,8 +14,6 @@ export interface StorageStats {
   financeCategories: number;
   sourceSearches: number;
   sourceResults: number;
-  galleryMedia: number;
-  galleryFolders: number;
   radarSearches: number;
   radarQueries: number;
   tasks: number;
@@ -50,9 +49,9 @@ export function useSettings() {
 
       // Storage stats
       const counts = await Promise.all([
-        db.execute('SELECT COUNT(*) as count FROM clipboard_links'),
-        db.execute('SELECT COUNT(*) as count FROM clipboard_folders'),
-        db.execute('SELECT COUNT(*) as count FROM clipboard_tags'),
+        db.execute('SELECT COUNT(*) as count FROM clipboard_links WHERE is_private = 0'),
+        db.execute('SELECT COUNT(*) as count FROM clipboard_folders WHERE is_private = 0'),
+        db.execute('SELECT COUNT(*) as count FROM clipboard_tags WHERE is_private = 0'),
         db.execute('SELECT COUNT(*) as count FROM gmail_accounts'),
         db.execute('SELECT COUNT(*) as count FROM platforms'),
         db.execute('SELECT COUNT(*) as count FROM focus_tasks'),
@@ -61,8 +60,6 @@ export function useSettings() {
         db.execute('SELECT COUNT(*) as count FROM finance_categories'),
         db.execute('SELECT COUNT(*) as count FROM source_finder_searches'),
         db.execute('SELECT COUNT(*) as count FROM source_finder_results'),
-        db.execute('SELECT COUNT(*) as count FROM gallery_media'),
-        db.execute('SELECT COUNT(*) as count FROM gallery_folders'),
         db.execute('SELECT COUNT(*) as count FROM radar_searches'),
         db.execute('SELECT COUNT(*) as count FROM radar_queries'),
         db.execute('SELECT COUNT(*) as count FROM tasks'),
@@ -85,17 +82,15 @@ export function useSettings() {
         financeCategories: values[8],
         sourceSearches: values[9],
         sourceResults: values[10],
-        galleryMedia: values[11],
-        galleryFolders: values[12],
-        radarSearches: values[13],
-        radarQueries: values[14],
-        tasks: values[15],
-        taskCategories: values[16],
-        taskRecurring: values[17],
+        radarSearches: values[11],
+        radarQueries: values[12],
+        tasks: values[13],
+        taskCategories: values[14],
+        taskRecurring: values[15],
         totalRecords: total,
       });
     } catch {
-      // Silently fail
+      Alert.alert('No se pudieron cargar los ajustes.');
     } finally {
       setLoading(false);
     }
@@ -110,47 +105,7 @@ export function useSettings() {
       );
       setNotificationsEnabled(enabled);
     } catch {
-      // Silently fail
-    }
-  }, []);
-
-  const verifyPin = useCallback(async (pin: string): Promise<boolean> => {
-    try {
-      const db = getDatabase();
-      const result = await db.execute(
-        "SELECT value FROM app_settings WHERE key = 'app_pin'",
-      );
-      if (result.rows.length === 0) {
-        return true; // No PIN set, allow
-      }
-      return result.rows[0].value === pin;
-    } catch {
-      return false;
-    }
-  }, []);
-
-  const changePin = useCallback(async (newPin: string) => {
-    try {
-      const db = getDatabase();
-      await db.execute(
-        "INSERT OR REPLACE INTO app_settings (key, value) VALUES ('app_pin', ?)",
-        [newPin],
-      );
-      setHasPin(true);
-    } catch {
-      // Silently fail
-    }
-  }, []);
-
-  const removePin = useCallback(async () => {
-    try {
-      const db = getDatabase();
-      await db.execute(
-        "DELETE FROM app_settings WHERE key = 'app_pin'",
-      );
-      setHasPin(false);
-    } catch {
-      // Silently fail
+      Alert.alert('No se pudo guardar la preferencia.');
     }
   }, []);
 
@@ -161,8 +116,5 @@ export function useSettings() {
     loading,
     load,
     toggleNotifications,
-    verifyPin,
-    changePin,
-    removePin,
   };
 }

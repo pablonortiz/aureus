@@ -8,6 +8,7 @@ interface SelectionBarProps {
   count: number;
   onMove: () => void;
   onFavorite: () => void;
+  favoriteLabel:string;
   onDelete: () => void;
   onExport: () => void;
   onCancel: () => void;
@@ -17,6 +18,7 @@ export function SelectionBar({
   count,
   onMove,
   onFavorite,
+  favoriteLabel,
   onDelete,
   onExport,
   onCancel,
@@ -25,9 +27,9 @@ export function SelectionBar({
 
   const actions = [
     {icon: 'drive-file-move', label: 'Mover', onPress: onMove},
-    {icon: 'favorite', label: 'Favorito', onPress: onFavorite},
+    {icon: 'favorite', label: favoriteLabel, onPress: onFavorite},
     {icon: 'file-download', label: 'Exportar', onPress: onExport},
-    {icon: 'delete', label: 'Eliminar', onPress: onDelete, danger: true},
+    {icon: 'delete', label: 'Papelera', onPress: onDelete, danger: true},
   ];
 
   return (
@@ -49,12 +51,12 @@ export function SelectionBar({
             <Icon
               name={action.icon}
               size={22}
-              color={action.danger ? '#ef4444' : colors.textPrimary}
+              color={action.danger ? colors.dangerRed : colors.textPrimary}
             />
             <Text
               style={[
                 styles.actionLabel,
-                action.danger && {color: '#ef4444'},
+                action.danger && {color: colors.dangerRed},
               ]}>
               {action.label}
             </Text>

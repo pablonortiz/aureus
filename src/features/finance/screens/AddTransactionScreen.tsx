@@ -4,12 +4,11 @@ import {useNavigation, useRoute} from '@react-navigation/native';
 import type {RouteProp} from '@react-navigation/native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import DateTimePicker from '@react-native-community/datetimepicker';
-import {colors, fontFamily, borderRadius} from '../../../core/theme';
+import {spacing, colors, fontFamily, borderRadius} from '../../../core/theme';
 import {Button, Input, Header, Icon} from '../../../core/components';
 import {useFinanceStore} from '../store/useFinanceStore';
 import type {RootStackParamList} from '../../../app/navigation/types';
 import {getDatabase} from '../../../core/database';
-import type {FinanceCategory} from '../../../core/types';
 
 type AddTransactionRoute = RouteProp<RootStackParamList, 'AddTransaction'>;
 
@@ -385,7 +384,7 @@ export function AddTransactionScreen() {
           editable={!isPendingMode}
         />
 
-        <Text style={[styles.label, {marginTop: 20}]}>
+        <Text style={[styles.label, {marginTop: spacing.xl}]}>
           Monto ({amountPrefix})
         </Text>
         <View style={[
@@ -408,7 +407,7 @@ export function AddTransactionScreen() {
           />
         </View>
 
-        <Text style={[styles.label, {marginTop: 20}]}>
+        <Text style={[styles.label, {marginTop: spacing.xl}]}>
           Categorías{selectedCategories.length > 0 ? ` (${selectedCategories.length})` : ''}
         </Text>
         <View style={styles.catGrid}>
@@ -472,7 +471,7 @@ export function AddTransactionScreen() {
             icon="save"
             loading={loading}
             fullWidth
-            style={{marginTop: 32}}
+            style={{marginTop: spacing['3xl']}}
           />
         )}
       </ScrollView>
@@ -604,7 +603,7 @@ const styles = StyleSheet.create({
     borderRadius: borderRadius.full,
     backgroundColor: colors.primaryLight,
     borderWidth: 1,
-    borderColor: 'rgba(232, 186, 48, 0.2)',
+    borderColor: 'rgba(191, 203, 255, 0.2)',
   },
   catOptionText: {
     fontFamily: fontFamily.medium,

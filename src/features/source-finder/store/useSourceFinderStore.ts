@@ -2,15 +2,15 @@ import {create} from 'zustand';
 import {getDatabase} from '../../../core/database';
 import type {SourceSearch, SourceResult} from '../../../core/types';
 import {fetchTweet} from '../services/fxTwitterService';
+import {searchPhotos} from '../services/searchPhotos';
+import {saveSearch, completeImage} from '../services/searchHistory';
 import {searchImage} from '../services/sauceNaoService';
-
-function delay(ms: number): Promise<void> {
-  return new Promise(resolve => setTimeout(resolve, ms));
-}
 
 interface SourceFinderState {
   searches: SourceSearch[];
   currentResults: SourceResult[];
+  currentImages: {url: string; failed: boolean}[];
+  loadError: boolean;
   loading: boolean;
   searching: boolean;
   searchProgress: string;
@@ -19,14 +19,20 @@ interface SourceFinderState {
   loadSearches: () => Promise<void>;
   loadApiKey: () => Promise<void>;
   saveApiKey: (key: string) => Promise<void>;
+  retryImage: (searchId: number, url: string) => Promise<void>;
   searchTweet: (url: string) => Promise<number>;
   loadResults: (searchId: number) => Promise<void>;
   deleteSearch: (id: number) => Promise<void>;
 }
 
+let latestResults = 0;
+let activeSearch: number | undefined;
+
 export const useSourceFinderStore = create<SourceFinderState>((set, get) => ({
   searches: [],
   currentResults: [],
+  currentImages: [],
+  loadError: false,
   loading: false,
   searching: false,
   searchProgress: '',
@@ -46,17 +52,18 @@ export const useSourceFinderStore = create<SourceFinderState>((set, get) => ({
     }
   },
 
-  saveApiKey: async (key: string) => {
-    try {
-      const db = getDatabase();
-      await db.execute(
-        "INSERT OR REPLACE INTO app_settings (key, value) VALUES ('saucenao_api_key', ?)",
-        [key],
-      );
-      set({apiKey: key});
-    } catch {
-      // Silently fail
-    }
+  saveApiKey: async key => {
+    await getDatabase().execute(
+      "INSERT OR REPLACE INTO app_settings (key, value) VALUES ('saucenao_api_key', ?)",
+      [key],
+    );
+    set({apiKey: key});
+  },
+
+  retryImage: async (searchId, url) => {
+    const results = await searchImage(url, get().apiKey);
+    await completeImage(searchId, {url, results, failed: false});
+    if (activeSearch === searchId) await get().loadResults(searchId);
   },
 
   loadSearches: async () => {
@@ -85,77 +92,27 @@ export const useSourceFinderStore = create<SourceFinderState>((set, get) => ({
   searchTweet: async (url: string) => {
     const {apiKey} = get();
     if (!apiKey) {
-      throw new Error(
-        'Configurá tu API key de SauceNAO primero (tocá el ícono ⚙️).',
-      );
+      throw new Error('Configurá tu API key de SauceNAO primero (tocá el ícono ⚙️).');
     }
 
     set({searching: true, searchProgress: 'Obteniendo tweet...'});
 
     try {
       const tweetData = await fetchTweet(url);
-      const db = getDatabase();
-
-      const insertResult = await db.execute(
-        `INSERT INTO source_finder_searches (tweet_url, tweet_id, tweet_text, tweet_author, tweet_author_avatar, image_count)
-         VALUES (?, ?, ?, ?, ?, ?)`,
-        [
-          url,
-          tweetData.tweetId,
-          tweetData.text,
-          tweetData.authorName,
-          tweetData.authorAvatar,
-          tweetData.photos.length,
-        ],
+      const photos = await searchPhotos(tweetData.photos, apiKey, searchProgress =>
+        set({searchProgress}),
       );
-
-      const searchId = insertResult.insertId!;
-
-      for (let i = 0; i < tweetData.photos.length; i++) {
-        const photo = tweetData.photos[i];
-        set({
-          searchProgress: `Analizando imagen ${i + 1} de ${tweetData.photos.length}...`,
-        });
-
-        try {
-          const results = await searchImage(photo.url, apiKey);
-
-          for (const r of results) {
-            await db.execute(
-              `INSERT INTO source_finder_results (search_id, image_url, source_name, source_title, similarity, source_url, thumbnail_url, index_name, creators)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-              [
-                searchId,
-                photo.url,
-                r.sourceName,
-                r.sourceTitle,
-                r.similarity,
-                r.sourceUrl,
-                r.thumbnailUrl,
-                r.indexName,
-                r.creators,
-              ],
-            );
-          }
-        } catch {
-          // Skip this image's results on error
-        }
-
-        if (i < tweetData.photos.length - 1) {
-          await delay(5000);
-        }
-      }
-
-      set({searching: false, searchProgress: ''});
+      const searchId = await saveSearch(url, tweetData, photos);
       await get().loadSearches();
       return searchId;
-    } catch (error) {
+    } finally {
       set({searching: false, searchProgress: ''});
-      throw error;
     }
   },
 
   loadResults: async (searchId: number) => {
+    activeSearch = searchId;
+    const request = ++latestResults;
     try {
       const db = getDatabase();
       const result = await db.execute(
@@ -175,9 +132,19 @@ export const useSourceFinderStore = create<SourceFinderState>((set, get) => ({
         creators: row.creators as string | null,
         created_at: row.created_at as string,
       }));
-      set({currentResults: results});
+      const images = await db.execute(
+        'SELECT image_url, failed FROM source_finder_images WHERE search_id = ? ORDER BY id',
+        [searchId],
+      );
+      const currentImages = images.rows.map(row => ({
+        url: row.image_url as string,
+        failed: !!row.failed,
+      }));
+      if (request === latestResults)
+        set({currentResults: results, currentImages, loadError: false});
     } catch {
-      set({currentResults: []});
+      if (request === latestResults)
+        set({currentResults: [], currentImages: [], loadError: true});
     }
   },
 

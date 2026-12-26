@@ -51,7 +51,7 @@ export function ProfileScreen() {
   return (
     <ScrollView
       style={styles.container}
-      contentContainerStyle={[styles.content, {paddingTop: insets.top + 24}]}
+      contentContainerStyle={[styles.content, {paddingBottom: insets.bottom + 24}]}
       showsVerticalScrollIndicator={false}>
       {/* Avatar */}
       <View style={styles.avatar}>
@@ -66,7 +66,7 @@ export function ProfileScreen() {
       {usage.salaryAmount > 0 && (
         <View style={styles.salaryCard}>
           <View style={styles.salaryIconWrap}>
-            <Icon name="payments" size={18} color="#22c55e" />
+            <Icon name="payments" size={18} color={colors.successGreen} />
           </View>
           <Text style={styles.salaryText}>
             Sueldo actual: {formatARS(usage.salaryAmount)}
@@ -105,10 +105,6 @@ export function ProfileScreen() {
           <Text style={styles.statValue}>{stats.searches}</Text>
           <Text style={styles.statLabel}>Búsquedas</Text>
         </View>
-        <View style={styles.statCard}>
-          <Text style={styles.statValue}>{stats.galleryItems}</Text>
-          <Text style={styles.statLabel}>Galería</Text>
-        </View>
       </ScrollView>
 
       {/* Usage Summary */}
@@ -119,7 +115,7 @@ export function ProfileScreen() {
         <View style={styles.usageCard}>
           <View style={styles.usageCardHeader}>
             <View style={styles.usageIconWrap}>
-              <Icon name="local-fire-department" size={20} color="#f59e0b" />
+              <Icon name="local-fire-department" size={20} color={colors.peach} />
             </View>
             <View style={styles.usageCardInfo}>
               <Text style={styles.usageCardTitle}>Racha de actividad</Text>
@@ -137,8 +133,8 @@ export function ProfileScreen() {
         {/* Expenses vs Income */}
         <View style={styles.usageCard}>
           <View style={styles.usageCardHeader}>
-            <View style={[styles.usageIconWrap, {backgroundColor: 'rgba(59, 130, 246, 0.15)'}]}>
-              <Icon name="bar-chart" size={20} color="#3b82f6" />
+            <View style={[styles.usageIconWrap, {backgroundColor: colors.primaryLight}]}>
+              <Icon name="bar-chart" size={20} color={colors.primary} />
             </View>
             <View style={styles.usageCardInfo}>
               <Text style={styles.usageCardTitle}>Gastos vs Ingresos</Text>
@@ -159,7 +155,7 @@ export function ProfileScreen() {
                   ]}
                 />
               </View>
-              <Text style={[styles.barAmount, {color: '#ef4444'}]}>
+              <Text style={[styles.barAmount, {color: colors.dangerRed}]}>
                 {formatARS(usage.monthExpenses)}
               </Text>
             </View>
@@ -174,7 +170,7 @@ export function ProfileScreen() {
                   ]}
                 />
               </View>
-              <Text style={[styles.barAmount, {color: '#22c55e'}]}>
+              <Text style={[styles.barAmount, {color: colors.successGreen}]}>
                 {formatARS(usage.monthIncome)}
               </Text>
             </View>
@@ -184,8 +180,8 @@ export function ProfileScreen() {
         {/* Items this week */}
         <View style={styles.usageCard}>
           <View style={styles.usageCardHeader}>
-            <View style={[styles.usageIconWrap, {backgroundColor: 'rgba(168, 85, 247, 0.15)'}]}>
-              <Icon name="inventory-2" size={20} color="#a855f7" />
+            <View style={[styles.usageIconWrap, {backgroundColor: colors.primaryLight}]}>
+              <Icon name="inventory-2" size={20} color={colors.primary} />
             </View>
             <View style={styles.usageCardInfo}>
               <Text style={styles.usageCardTitle}>Items esta semana</Text>
@@ -195,7 +191,7 @@ export function ProfileScreen() {
             </View>
           </View>
           <View style={styles.streakRow}>
-            <Text style={[styles.streakNumber, {color: '#a855f7'}]}>
+            <Text style={[styles.streakNumber, {color: colors.primary}]}>
               {usage.itemsThisWeek}
             </Text>
             <Text style={styles.streakUnit}>
@@ -205,7 +201,6 @@ export function ProfileScreen() {
         </View>
       </View>
 
-      <View style={{height: 100}} />
 
       {/* Name Edit Modal */}
       <Modal visible={nameModalVisible} transparent animationType="fade">
@@ -251,6 +246,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.backgroundDark,
   },
   content: {
+    paddingTop: 24,
     alignItems: 'center',
     paddingHorizontal: 24,
   },
@@ -280,7 +276,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: 'rgba(34, 197, 94, 0.08)',
+    backgroundColor: colors.successGreenLight,
     borderWidth: 1,
     borderColor: 'rgba(34, 197, 94, 0.25)',
     borderRadius: borderRadius.full,
@@ -292,14 +288,14 @@ const styles = StyleSheet.create({
     width: 28,
     height: 28,
     borderRadius: 14,
-    backgroundColor: 'rgba(34, 197, 94, 0.15)',
+    backgroundColor: colors.successGreenLight,
     alignItems: 'center',
     justifyContent: 'center',
   },
   salaryText: {
     fontFamily: fontFamily.semiBold,
     fontSize: 13,
-    color: '#22c55e',
+    color: colors.successGreen,
   },
 
   // Stats
@@ -342,7 +338,7 @@ const styles = StyleSheet.create({
     fontFamily: fontFamily.bold,
     fontSize: 12,
     letterSpacing: 2,
-    color: 'rgba(232, 186, 48, 0.6)',
+    color: 'rgba(191, 203, 255, 0.6)',
     textTransform: 'uppercase',
     marginBottom: 4,
   },
@@ -392,7 +388,7 @@ const styles = StyleSheet.create({
   streakNumber: {
     fontFamily: fontFamily.extraBold,
     fontSize: 32,
-    color: '#f59e0b',
+    color: colors.peach,
   },
   streakUnit: {
     fontFamily: fontFamily.medium,
@@ -428,10 +424,10 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
   barExpense: {
-    backgroundColor: '#ef4444',
+    backgroundColor: colors.dangerRed,
   },
   barIncome: {
-    backgroundColor: '#22c55e',
+    backgroundColor: colors.successGreen,
   },
   barAmount: {
     fontFamily: fontFamily.bold,

@@ -1,10 +1,7 @@
 import {create} from 'zustand';
+import {saveEntry, type EntryInput} from '../services/saveEntry';
 import {getDatabase} from '../../../core/database';
-import type {
-  ClipboardLink,
-  ClipboardFolder,
-  ClipboardTag,
-} from '../../../core/types';
+import type {ClipboardLink, ClipboardFolder, ClipboardTag} from '../../../core/types';
 
 interface ClipboardState {
   links: ClipboardLink[];
@@ -20,24 +17,9 @@ interface ClipboardState {
   loadTags: () => Promise<void>;
   loadLinks: () => Promise<void>;
 
-  addItem: (params: {
-    title: string;
-    type: 'link' | 'note';
-    url?: string;
-    content?: string;
-    folderId?: number | null;
-    tagIds?: number[];
-    isPrivate?: boolean;
-  }) => Promise<void>;
-  updateItem: (params: {
-    id: number;
-    title: string;
-    type: 'link' | 'note';
-    url?: string;
-    content?: string;
-    folderId?: number | null;
-    tagIds?: number[];
-  }) => Promise<void>;
+  addItem: (params: EntryInput & {isPrivate?: boolean}) => Promise<void>;
+  updateItem: (params: EntryInput & {id: number}) => Promise<void>;
+  togglePinned: (id: number, pinned: boolean) => Promise<void>;
   deleteLink: (id: number) => Promise<void>;
 
   addFolder: (
@@ -46,12 +28,7 @@ interface ClipboardState {
     color?: string,
     isPrivate?: boolean,
   ) => Promise<void>;
-  updateFolder: (
-    id: number,
-    name: string,
-    icon?: string,
-    color?: string,
-  ) => Promise<void>;
+  updateFolder: (id: number, name: string, icon?: string, color?: string) => Promise<void>;
   deleteFolder: (id: number) => Promise<void>;
 
   addTag: (name: string) => Promise<ClipboardTag | null>;
@@ -62,8 +39,6 @@ interface ClipboardState {
   toggleTag: (tagId: number) => void;
 
   setPrivateMode: (mode: boolean) => void;
-  unlockVault: (pin: string) => Promise<boolean>;
-  setPin: (pin: string) => Promise<void>;
   lockVault: () => void;
 }
 
@@ -83,7 +58,7 @@ export const useClipboardStore = create<ClipboardState>((set, get) => ({
     const result = await db.execute(
       `SELECT cf.*, COUNT(cl.id) as item_count
        FROM clipboard_folders cf
-       LEFT JOIN clipboard_links cl ON cl.folder_id = cf.id
+       LEFT JOIN clipboard_links cl ON cl.folder_id = cf.id AND cl.is_private = cf.is_private
        WHERE cf.is_private = ?
        GROUP BY cf.id
        ORDER BY cf.name`,
@@ -102,7 +77,9 @@ export const useClipboardStore = create<ClipboardState>((set, get) => ({
         item_count: (row.item_count as number) || 0,
       });
     }
-    set({folders});
+    if (get().isPrivateMode === isPrivateMode) {
+      set({folders});
+    }
   },
 
   loadTags: async () => {
@@ -121,7 +98,9 @@ export const useClipboardStore = create<ClipboardState>((set, get) => ({
         is_private: !!(row.is_private as number),
       });
     }
-    set({tags});
+    if (get().isPrivateMode === isPrivateMode) {
+      set({tags});
+    }
   },
 
   loadLinks: async () => {
@@ -130,9 +109,10 @@ export const useClipboardStore = create<ClipboardState>((set, get) => ({
     const {activeFolder, activeTags, isPrivateMode} = get();
 
     let query = `
-      SELECT cl.*, cf.name as folder_name
+      SELECT cl.*, cf.name as folder_name, cp.link_id as pinned
       FROM clipboard_links cl
-      LEFT JOIN clipboard_folders cf ON cf.id = cl.folder_id
+      LEFT JOIN clipboard_folders cf ON cf.id = cl.folder_id AND cf.is_private = cl.is_private
+      LEFT JOIN clipboard_pins cp ON cp.link_id=cl.id
       WHERE cl.is_private = ?
     `;
     const params: any[] = [isPrivateMode ? 1 : 0];
@@ -148,7 +128,7 @@ export const useClipboardStore = create<ClipboardState>((set, get) => ({
       params.push(...activeTags);
     }
 
-    query += ' ORDER BY cl.created_at DESC';
+    query += ' ORDER BY pinned IS NULL, cl.created_at DESC, cl.id DESC';
 
     const result = await db.execute(query, params);
     const links: ClipboardLink[] = [];
@@ -168,92 +148,62 @@ export const useClipboardStore = create<ClipboardState>((set, get) => ({
         updated_at: row.updated_at as string,
         folder_name: (row.folder_name as string) || undefined,
         category_name: (row.category_name as string) || undefined,
+        pinned: !!row.pinned,
       });
     }
 
-    // Load tags for each link
-    for (const link of links) {
-      const tagResult = await db.execute(
-        `SELECT ct.* FROM clipboard_tags ct
+    if (links.length && get().isPrivateMode === isPrivateMode) {
+      const byId = new Map(links.map(link => [link.id, link]));
+      const tagRows = await db.execute(
+        `SELECT ct.id, ct.name, clt.link_id FROM clipboard_tags ct
          JOIN clipboard_link_tags clt ON clt.tag_id = ct.id
-         WHERE clt.link_id = ?`,
-        [link.id],
+         WHERE ct.is_private = ? ORDER BY ct.name`,
+        [isPrivateMode ? 1 : 0],
       );
-      link.tags = [];
-      for (let i = 0; i < tagResult.rows.length; i++) {
-        const tagRow = tagResult.rows[i];
-        link.tags.push({
-          id: tagRow.id as number,
-          name: tagRow.name as string,
-          is_private: !!(tagRow.is_private as number),
-        });
+      for (const tag of tagRows.rows) {
+        const link = byId.get(tag.link_id as number);
+        if (link) {
+          link.tags ??= [];
+          link.tags.push({
+            id: tag.id as number,
+            name: tag.name as string,
+            is_private: isPrivateMode,
+          });
+        }
       }
     }
 
-    set({links, loading: false});
+    const current = get();
+    if (
+      current.isPrivateMode === isPrivateMode &&
+      current.activeFolder === activeFolder &&
+      current.activeTags === activeTags
+    ) {
+      set({links, loading: false});
+    }
   },
 
-  addItem: async ({title, type, url, content, folderId, tagIds, isPrivate}) => {
-    const db = getDatabase();
-    const result = await db.execute(
-      `INSERT INTO clipboard_links (title, url, type, content, folder_id, is_private)
-       VALUES (?, ?, ?, ?, ?, ?)`,
-      [
-        title,
-        type === 'link' ? url || '' : '',
-        type,
-        type === 'note' ? content || '' : null,
-        folderId ?? null,
-        isPrivate ? 1 : 0,
-      ],
-    );
-
-    const linkId = result.insertId;
-    if (linkId && tagIds && tagIds.length > 0) {
-      for (const tagId of tagIds) {
-        await db.execute(
-          'INSERT OR IGNORE INTO clipboard_link_tags (link_id, tag_id) VALUES (?, ?)',
-          [linkId, tagId],
-        );
-      }
-    }
-
+  addItem: async entry => {
+    await saveEntry(entry, !!entry.isPrivate);
     await get().loadLinks();
     await get().loadFolders();
   },
 
-  updateItem: async ({id, title, type, url, content, folderId, tagIds}) => {
-    const db = getDatabase();
-    await db.execute(
-      `UPDATE clipboard_links
-       SET title = ?, url = ?, type = ?, content = ?, folder_id = ?, updated_at = datetime('now')
-       WHERE id = ?`,
-      [
-        title,
-        type === 'link' ? url || '' : '',
-        type,
-        type === 'note' ? content || '' : null,
-        folderId ?? null,
-        id,
-      ],
-    );
-
-    // Replace tags: delete old, insert new
-    await db.execute('DELETE FROM clipboard_link_tags WHERE link_id = ?', [id]);
-    if (tagIds && tagIds.length > 0) {
-      for (const tagId of tagIds) {
-        await db.execute(
-          'INSERT OR IGNORE INTO clipboard_link_tags (link_id, tag_id) VALUES (?, ?)',
-          [id, tagId],
-        );
-      }
-    }
-
+  updateItem: async entry => {
+    await saveEntry(entry, get().isPrivateMode, entry.id);
     await get().loadLinks();
     await get().loadFolders();
   },
 
-  deleteLink: async (id) => {
+  togglePinned: async (entryId, pinned) => {
+    const query = pinned
+      ? 'DELETE FROM clipboard_pins WHERE link_id=?'
+      : 'INSERT OR IGNORE INTO clipboard_pins(link_id) VALUES (?)';
+    await getDatabase().execute(query, [entryId]);
+    await get().loadLinks();
+  },
+
+  deleteLink: async id => {
     const db = getDatabase();
     await db.execute('DELETE FROM clipboard_links WHERE id = ?', [id]);
     await get().loadLinks();
@@ -278,19 +228,17 @@ export const useClipboardStore = create<ClipboardState>((set, get) => ({
     await get().loadFolders();
   },
 
-  deleteFolder: async (id) => {
+  deleteFolder: async id => {
     const db = getDatabase();
     // Move items to unfiled before deleting
-    await db.execute(
-      'UPDATE clipboard_links SET folder_id = NULL WHERE folder_id = ?',
-      [id],
-    );
+    await db.execute('UPDATE clipboard_links SET folder_id = NULL WHERE folder_id = ?', [id]);
     await db.execute('DELETE FROM clipboard_folders WHERE id = ?', [id]);
+    if (get().activeFolder === id) set({activeFolder: null});
     await get().loadFolders();
     await get().loadLinks();
   },
 
-  addTag: async (name) => {
+  addTag: async name => {
     const db = getDatabase();
     const {isPrivateMode} = get();
     const trimmed = name.trim();
@@ -315,24 +263,25 @@ export const useClipboardStore = create<ClipboardState>((set, get) => ({
     return null;
   },
 
-  deleteTag: async (id) => {
+  deleteTag: async id => {
     const db = getDatabase();
     await db.execute('DELETE FROM clipboard_tags WHERE id = ?', [id]);
+    set({activeTags: get().activeTags.filter(tagId => tagId !== id)});
     await get().loadTags();
     await get().loadLinks();
   },
 
-  setActiveFolder: (id) => {
+  setActiveFolder: id => {
     set({activeFolder: id, activeTags: []});
     get().loadLinks();
   },
 
-  setActiveTags: (ids) => {
+  setActiveTags: ids => {
     set({activeTags: ids});
     get().loadLinks();
   },
 
-  toggleTag: (tagId) => {
+  toggleTag: tagId => {
     const {activeTags} = get();
     const newTags = activeTags.includes(tagId)
       ? activeTags.filter(id => id !== tagId)
@@ -341,45 +290,37 @@ export const useClipboardStore = create<ClipboardState>((set, get) => ({
     get().loadLinks();
   },
 
-  setPrivateMode: (mode) => {
-    set({isPrivateMode: mode, activeFolder: null, activeTags: []});
-    if (!mode) {
-      set({isVaultUnlocked: false});
+  setPrivateMode: mode => {
+    if (mode && !get().isVaultUnlocked) {
+      return;
+    }
+    if (mode) {
+      set({
+        isPrivateMode: true,
+        activeFolder: null,
+        activeTags: [],
+        links: [],
+        tags: [],
+        folders: [],
+      });
+    } else {
+      get().lockVault();
     }
     get().loadLinks();
     get().loadFolders();
-  },
-
-  unlockVault: async (pin) => {
-    const db = getDatabase();
-    const result = await db.execute(
-      "SELECT value FROM app_settings WHERE key = 'app_pin'",
-    );
-    if (result.rows.length === 0) {
-      await db.execute(
-        "INSERT INTO app_settings (key, value) VALUES ('app_pin', ?)",
-        [pin],
-      );
-      set({isVaultUnlocked: true});
-      return true;
-    }
-    const storedPin = result.rows[0].value;
-    if (storedPin === pin) {
-      set({isVaultUnlocked: true});
-      return true;
-    }
-    return false;
-  },
-
-  setPin: async (pin) => {
-    const db = getDatabase();
-    await db.execute(
-      "INSERT OR REPLACE INTO app_settings (key, value) VALUES ('app_pin', ?)",
-      [pin],
-    );
+    get().loadTags();
   },
 
   lockVault: () => {
-    set({isVaultUnlocked: false, isPrivateMode: false});
+    set({
+      isVaultUnlocked: false,
+      isPrivateMode: false,
+      loading: false,
+      links: [],
+      folders: [],
+      tags: [],
+      activeFolder: null,
+      activeTags: [],
+    });
   },
 }));

@@ -34,7 +34,7 @@ export function TasksScreen() {
   } = useTasksStore();
 
   const [showCompleted, setShowCompleted] = useState(false);
-  const [localSearch, setLocalSearch] = useState('');
+  const [localSearch, setLocalSearch] = useState(searchQuery);
   const searchTimeoutRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useFocusEffect(
@@ -45,6 +45,10 @@ export function TasksScreen() {
       });
     }, [generateRecurringTasks, loadTasks, loadCompletedTasks]),
   );
+
+  React.useEffect(() => () => {
+    if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
+  }, []);
 
   const handleSearchChange = (text: string) => {
     setLocalSearch(text);

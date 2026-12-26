@@ -1,103 +1,49 @@
 import {useEffect} from 'react';
-import {NativeModules, NativeEventEmitter} from 'react-native';
-import {getDatabase} from '../../../core/database';
-import {vaultService} from '../services/vaultService';
+import {Alert, NativeModules, NativeEventEmitter} from 'react-native';
+import {importFiles} from '../services/importFiles';
+import {vaultService, type PickedFile} from '../services/vaultService';
 import {useGalleryStore} from '../store/useGalleryStore';
 
-const {ShareReceiver, VaultImport} = NativeModules;
+const {ShareReceiver} = NativeModules;
 
-interface SharedFile {
-  filename: string;
-  vaultPath: string;
-  originalName: string;
-  mediaType: 'image' | 'video';
-  fileSize: number;
-  deleted: boolean;
-  contentUri: string;
-}
-
-function getOriginalExtension(filename: string): string {
-  const parts = filename.split('.');
-  if (parts.length > 1) {
-    return parts[parts.length - 1].toLowerCase();
-  }
-  return 'jpg';
-}
-
-async function processFiles(files: SharedFile[]): Promise<void> {
-  const db = getDatabase();
-
-  useGalleryStore.setState({
-    importToast: {visible: true, message: `Importando ${files.length} archivo(s)...`},
-  });
-
-  for (const file of files) {
-    await db.execute(
-      `INSERT INTO gallery_media
-       (filename, original_name, vault_path, media_type, file_size, folder_id)
-       VALUES (?, ?, ?, ?, ?, ?)`,
-      [
-        file.filename,
-        file.originalName,
-        file.vaultPath,
-        file.mediaType,
-        Math.round(file.fileSize),
-        null,
-      ],
+async function receive(files: (PickedFile | null)[]) {
+  try {
+    await vaultService.initVault();
+    const removed = await importFiles(files, null);
+    if (!removed) {
+      Alert.alert('Importación completada', 'Los originales siguen en el dispositivo.');
+    }
+    const gallery = useGalleryStore.getState();
+    if (gallery.isUnlocked) {
+      await gallery.loadMedia();
+    }
+  } catch (error) {
+    Alert.alert(
+      'Revisá la importación',
+      error instanceof Error ? error.message : 'No se completó la importación.',
     );
-
-    if (file.mediaType === 'video') {
-      const ext = getOriginalExtension(file.originalName);
-      await vaultService.generateThumbnail(file.filename, ext);
-    }
+  } finally {
+    ShareReceiver.clearShareIntent();
   }
-
-  ShareReceiver.clearShareIntent();
-
-  // For files not silently deleted by the native module, use MediaStore delete request
-  const pendingUris = files
-    .filter(f => !f.deleted && f.contentUri)
-    .map(f => f.contentUri);
-  if (pendingUris.length > 0) {
-    try {
-      await VaultImport.removeOriginals(pendingUris);
-    } catch {
-      // User may deny deletion — files are already safe in vault
-    }
-  }
-
-  useGalleryStore.setState({
-    importToast: {visible: true, message: `${files.length} archivo(s) importado(s)`},
-  });
-  setTimeout(() => {
-    useGalleryStore.setState({importToast: null});
-  }, 2000);
 }
 
 export function useShareReceiver(): void {
   useEffect(() => {
-    // Cold start: check if app was launched via share intent
     ShareReceiver.getShareIntent()
-      .then((files: SharedFile[] | null) => {
-        if (files && files.length > 0) {
-          processFiles(files);
+      .then((files: (PickedFile | null)[] | null) => {
+        if (files?.length) {
+          return receive(files);
         }
       })
-      .catch(() => {});
-
-    // Warm start: listen for new share intents while app is running
+      .catch(() => Alert.alert('No se pudieron importar los archivos.'));
     const emitter = new NativeEventEmitter(ShareReceiver);
-    const subscription = emitter.addListener(
-      'onShareReceived',
-      (files: SharedFile[]) => {
-        if (files && files.length > 0) {
-          processFiles(files);
-        }
-      },
-    );
-
-    return () => {
-      subscription.remove();
-    };
+    const subscription = emitter.addListener('onShareReceived', files => {
+      if (files?.length) {
+        receive(files);
+      } else {
+        Alert.alert('No se pudieron importar los archivos.');
+      }
+    });
+    return () => subscription.remove();
   }, []);
 }

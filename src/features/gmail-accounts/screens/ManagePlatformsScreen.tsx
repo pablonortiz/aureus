@@ -152,7 +152,7 @@ const styles = StyleSheet.create({
     fontFamily: fontFamily.semiBold,
     fontSize: 12,
     letterSpacing: 2,
-    color: 'rgba(232, 186, 48, 0.7)',
+    color: 'rgba(191, 203, 255, 0.7)',
     textTransform: 'uppercase',
     paddingHorizontal: 24,
     marginTop: 20,

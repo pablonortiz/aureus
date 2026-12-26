@@ -1,4 +1,4 @@
-import React, {useState, useEffect} from 'react';
+import React, {useState, useEffect, useCallback} from 'react';
 import {
   StyleSheet,
   Text,
@@ -47,12 +47,7 @@ export function EditTaskScreen() {
   const [timeInput, setTimeInput] = useState('');
   const [loaded, setLoaded] = useState(false);
 
-  useEffect(() => {
-    loadCategories();
-    loadTask();
-  }, []);
-
-  const loadTask = async () => {
+  const loadTask = useCallback(async () => {
     const db = getDatabase();
     const result = await db.execute('SELECT * FROM tasks WHERE id = ?', [taskId]);
     if (result.rows.length > 0) {
@@ -66,7 +61,12 @@ export function EditTaskScreen() {
       setReminderMinutes((row.reminder_minutes as number) ?? null);
       setLoaded(true);
     }
-  };
+  }, [taskId]);
+
+  useEffect(() => {
+    loadCategories();
+    loadTask();
+  }, [loadCategories, loadTask]);
 
   const handleSave = async () => {
     if (!title.trim()) {

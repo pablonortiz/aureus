@@ -1,176 +1,124 @@
-import React, {useState} from 'react';
-import {StyleSheet, Text, View, Pressable} from 'react-native';
-import {colors, typography, fontFamily} from '../theme';
-import {Icon} from './Icon';
+import React from 'react';
+import {Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
+import Feather from 'react-native-vector-icons/Feather';
+import {colors, fontFamily} from '../theme';
+import {usePin, type PinAction} from './usePin';
+import {RoundButton} from './EclipseHeader';
 
 interface PinLockProps {
-  onUnlock: (pin: string) => void;
-  isSetup?: boolean;
-  title?: string;
-  subtitle?: string;
+  action?: PinAction;
+  onUnlock: () => void;
+  onExit: () => void;
 }
 
-export function PinLock({onUnlock, isSetup, title, subtitle}: PinLockProps) {
-  const [pin, setPin] = useState('');
-  const [error, setError] = useState(false);
+const digits = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'delete'];
 
-  const handlePress = (digit: string) => {
-    if (pin.length >= 4) return;
-    const newPin = pin + digit;
-    setPin(newPin);
-    setError(false);
-    if (newPin.length === 4) {
-      onUnlock(newPin);
-    }
-  };
-
-  const handleDelete = () => {
-    setPin(prev => prev.slice(0, -1));
-    setError(false);
-  };
-
-  const digits = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'del'];
-
+export function PinLock({onUnlock, onExit, action = 'unlock'}: PinLockProps) {
+  const insets = useSafeAreaInsets();
+  const {pin, press, title, error, setup} = usePin(action, onUnlock);
   return (
-    <View style={styles.container}>
-      <View style={styles.iconContainer}>
-        <Icon name="lock" size={32} color={colors.primary} />
+    <View style={[styles.page, {paddingTop: insets.top + 8}]}>
+      <View style={styles.back}>
+        <RoundButton icon="arrow-left" tone="plain" label="Volver" onPress={onExit} />
       </View>
-
-      <Text style={styles.title}>
-        {title ?? (isSetup ? 'Crear PIN' : 'Bóveda Segura')}
-      </Text>
-      <Text style={styles.subtitle}>
-        {subtitle ?? (isSetup
-          ? 'Elegí un PIN de 4 dígitos'
-          : 'Ingresá tu PIN para acceder')}
-      </Text>
-
-      {/* Pin dots */}
-      <View style={styles.dotsRow}>
-        {[0, 1, 2, 3].map(i => (
-          <View
-            key={i}
-            style={[
-              styles.dot,
-              i < pin.length && styles.dotFilled,
-              error && styles.dotError,
-            ]}
-          />
-        ))}
-      </View>
-
-      {error && <Text style={styles.errorText}>PIN incorrecto</Text>}
-
-      {/* Keypad */}
-      <View style={styles.keypad}>
-        {digits.map((digit, i) => {
-          if (digit === '') return <View key={i} style={styles.keyEmpty} />;
-          if (digit === 'del') {
-            return (
+      <ScrollView contentContainerStyle={[styles.body, {paddingBottom: insets.bottom + 24}]}>
+        <View style={styles.lock}>
+          <Feather name="lock" size={26} color={colors.primary} />
+        </View>
+        <Text style={styles.title}>{title}</Text>
+        <Text style={[styles.hint, !!error && styles.error]} accessibilityLiveRegion="polite">
+          {error ||
+            (setup
+              ? 'Elegí cuatro dígitos para el acceso privado.'
+              : action === 'remove'
+              ? 'Confirmá para eliminar el PIN.'
+              : 'Acceso privado')}
+        </Text>
+        <View style={styles.dots}>
+          {[0, 1, 2, 3].map(index => (
+            <View key={index} style={[styles.dot, index < pin.length && styles.filled]} />
+          ))}
+        </View>
+        <View style={styles.pad}>
+          {digits.map(digit =>
+            digit ? (
               <Pressable
-                key={i}
-                style={styles.key}
-                onPress={handleDelete}>
-                <Icon name="backspace" size={24} color={colors.textSecondary} />
+                key={digit}
+                accessibilityRole="button"
+                accessibilityLabel={digit === 'delete' ? 'Borrar cifra' : digit}
+                onPress={() => press(digit)}
+                style={({pressed}) => [styles.key, pressed && styles.pressed]}
+              >
+                {digit === 'delete' ? (
+                  <Feather name="delete" size={22} color={colors.primary} />
+                ) : (
+                  <Text style={styles.digit}>{digit}</Text>
+                )}
               </Pressable>
-            );
-          }
-          return (
-            <Pressable
-              key={i}
-              style={({pressed}) => [styles.key, pressed && styles.keyPressed]}
-              onPress={() => handlePress(digit)}>
-              <Text style={styles.keyText}>{digit}</Text>
-            </Pressable>
-          );
-        })}
-      </View>
+            ) : (
+              <View key="space" style={styles.empty} />
+            ),
+          )}
+        </View>
+      </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
+  page: {flex: 1, backgroundColor: colors.backgroundDark},
+  back: {alignSelf: 'flex-start', marginLeft: 10},
+  body: {flexGrow: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 18},
+  lock: {
+    width: 58,
+    height: 58,
+    borderRadius: 29,
+    backgroundColor: colors.selection,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 48,
-    backgroundColor: colors.backgroundDark,
-  },
-  iconContainer: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: colors.primaryLight,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 16,
+    marginBottom: 17,
   },
   title: {
-    ...typography.h2,
+    fontFamily: fontFamily.bold,
+    fontSize: 28,
+    letterSpacing: -1,
     color: colors.textPrimary,
-    marginBottom: 4,
   },
-  subtitle: {
+  hint: {
     fontFamily: fontFamily.regular,
     fontSize: 14,
     color: colors.textSecondary,
     textAlign: 'center',
-    marginBottom: 32,
+    marginTop: 5,
   },
-  dotsRow: {
-    flexDirection: 'row',
-    gap: 16,
-    marginBottom: 8,
-  },
+  error: {color: colors.dangerRed},
+  dots: {flexDirection: 'row', gap: 17, marginVertical: 29},
   dot: {
-    width: 16,
-    height: 16,
-    borderRadius: 8,
+    width: 14,
+    height: 14,
+    borderRadius: 7,
     borderWidth: 2,
-    borderColor: colors.borderGold,
+    borderColor: colors.textMuted,
   },
-  dotFilled: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
-  },
-  dotError: {
-    borderColor: colors.dangerRed,
-    backgroundColor: colors.dangerRed,
-  },
-  errorText: {
-    fontFamily: fontFamily.medium,
-    fontSize: 13,
-    color: colors.dangerRed,
-    marginTop: 8,
-  },
-  keypad: {
+  filled: {backgroundColor: colors.primary, borderColor: colors.primary},
+  pad: {
+    width: '100%',
+    maxWidth: 280,
     flexDirection: 'row',
-    flexWrap: 'wrap',
     justifyContent: 'center',
-    marginTop: 32,
-    width: 260,
+    flexWrap: 'wrap',
+    gap: 13,
   },
   key: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
+    width: '28%',
+    height: 65,
+    borderRadius: 25,
     alignItems: 'center',
     justifyContent: 'center',
-    margin: 6,
+    backgroundColor: colors.cardDark,
   },
-  keyPressed: {
-    backgroundColor: colors.primaryLight,
-  },
-  keyEmpty: {
-    width: 72,
-    height: 72,
-    margin: 6,
-  },
-  keyText: {
-    fontFamily: fontFamily.semiBold,
-    fontSize: 28,
-    color: colors.textPrimary,
-  },
+  digit: {fontFamily: fontFamily.semiBold, fontSize: 25, color: colors.textPrimary},
+  empty: {width: '28%'},
+  pressed: {backgroundColor: colors.selection},
 });

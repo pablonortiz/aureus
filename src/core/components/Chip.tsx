@@ -1,5 +1,5 @@
 import React from 'react';
-import {StyleSheet, Text, Pressable, View} from 'react-native';
+import {StyleSheet, Text, Pressable} from 'react-native';
 import {colors, borderRadius, fontFamily} from '../theme';
 import {Icon} from './Icon';
 

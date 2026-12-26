@@ -10,10 +10,6 @@ export interface SauceNaoResult {
 
 const SAUCENAO_API = 'https://saucenao.com/search.php';
 
-function delay(ms: number): Promise<void> {
-  return new Promise(resolve => setTimeout(resolve, ms));
-}
-
 export async function searchImage(
   imageUrl: string,
   apiKey: string,
@@ -33,6 +29,9 @@ export async function searchImage(
   const response = await fetch(`${SAUCENAO_API}?${params.toString()}`);
 
   if (!response.ok) {
+    if (response.status === 429) {
+      throw new Error('Límite de SauceNAO alcanzado. Probá más tarde.');
+    }
     if (response.status === 403) {
       throw new Error('API key de SauceNAO inválida o límite alcanzado.');
     }
@@ -41,65 +40,40 @@ export async function searchImage(
 
   const data = await response.json();
 
-  if (!data.results || data.results.length === 0) {
-    return [];
+  if (Number(data?.header?.status) < 0 || !Array.isArray(data?.results)) {
+    throw new Error('SauceNAO no pudo procesar la imagen. Revisá la clave y el límite de consultas.');
   }
 
   const results: SauceNaoResult[] = [];
 
-  for (const r of data.results) {
-    const similarity = parseFloat(r.header?.similarity || '0');
-    if (similarity < 50) {
+  for (const match of data.results) {
+    const similarity = parseFloat(match.header?.similarity || '0');
+    if (!Number.isFinite(similarity) || similarity < 50) {
       continue;
     }
 
-    const extUrls = r.data?.ext_urls || [];
+    const extUrls = match.data?.ext_urls || [];
     const sourceUrl = extUrls[0] || null;
 
-    const rawCreator = r.data?.creator;
+    const rawCreator = match.data?.creator;
     const creators =
-      r.data?.member_name ||
-      r.data?.author_name ||
+      match.data?.member_name ||
+      match.data?.author_name ||
       (Array.isArray(rawCreator) ? rawCreator.join(', ') : rawCreator) ||
       null;
 
     results.push({
       similarity,
-      sourceName: r.data?.source || null,
-      sourceTitle: r.data?.title || null,
+      sourceName: match.data?.source || null,
+      sourceTitle: match.data?.title || null,
       sourceUrl,
-      thumbnailUrl: r.header?.thumbnail || null,
-      indexName: r.header?.index_name || null,
+      thumbnailUrl: match.header?.thumbnail || null,
+      indexName: match.header?.index_name || null,
       creators: creators || null,
     });
   }
 
   return results
-    .sort((a, b) => b.similarity - a.similarity)
+    .sort((first, second) => second.similarity - first.similarity)
     .slice(0, 3);
-}
-
-export async function searchImagesWithRateLimit(
-  imageUrls: string[],
-  apiKey: string,
-  onProgress?: (index: number, total: number) => void,
-): Promise<Map<string, SauceNaoResult[]>> {
-  const resultsMap = new Map<string, SauceNaoResult[]>();
-
-  for (let i = 0; i < imageUrls.length; i++) {
-    onProgress?.(i + 1, imageUrls.length);
-
-    try {
-      const results = await searchImage(imageUrls[i], apiKey);
-      resultsMap.set(imageUrls[i], results);
-    } catch {
-      resultsMap.set(imageUrls[i], []);
-    }
-
-    if (i < imageUrls.length - 1) {
-      await delay(5000);
-    }
-  }
-
-  return resultsMap;
 }

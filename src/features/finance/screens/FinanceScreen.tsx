@@ -1,5 +1,5 @@
-import React, {useCallback, useEffect, useState, useMemo} from 'react';
-import {StyleSheet, Text, View, ScrollView, Pressable, Alert, TextInput} from 'react-native';
+import React, {useCallback, useEffect, useState} from 'react';
+import {StyleSheet, Text, View, ScrollView, Pressable, Alert, TextInput, useWindowDimensions} from 'react-native';
 import Animated, {useSharedValue, useAnimatedStyle, withTiming, interpolate} from 'react-native-reanimated';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useNavigation, useFocusEffect} from '@react-navigation/native';
@@ -127,6 +127,8 @@ function TransactionItem({
 }
 
 export function FinanceScreen() {
+  const {width,fontScale}=useWindowDimensions();
+  const compact=width/fontScale<388;
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const {
@@ -312,19 +314,21 @@ export function FinanceScreen() {
           <Pressable onPress={() => navigation.goBack()} style={styles.backBtn}>
             <Icon name="chevron-left" size={24} color={colors.primary} />
           </Pressable>
-          <Text style={styles.title}>Finanzas</Text>
+          <Text numberOfLines={1} adjustsFontSizeToFit style={styles.title}>Finanzas</Text>
         </View>
         <View style={styles.headerBtns}>
           <Pressable
+            accessibilityRole="button" accessibilityLabel="Estadísticas"
             onPress={() => navigation.navigate('FinanceStats')}
             style={styles.headerIconBtn}>
             <Icon name="pie-chart" size={20} color={colors.primary} />
           </Pressable>
           <Pressable
+            accessibilityRole="button" accessibilityLabel="Recurrentes"
             onPress={() => navigation.navigate('ManageRecurring')}
-            style={styles.recurringBtn}>
+            style={compact?styles.headerIconBtn:styles.recurringBtn}>
             <Icon name="autorenew" size={20} color={colors.primary} />
-            <Text style={styles.recurringBtnText}>Recurrentes</Text>
+            {!compact && <Text style={styles.recurringBtnText}>Recurrentes</Text>}
           </Pressable>
         </View>
       </View>
@@ -335,11 +339,18 @@ export function FinanceScreen() {
         {/* Balance Hero */}
         <View style={styles.balanceSection}>
           <Text style={styles.balanceLabel}>BALANCE TOTAL</Text>
-          <Text style={styles.balanceAmount}>
-            <Text style={styles.balanceCurrency}>$</Text>
+          <Text numberOfLines={1} adjustsFontSizeToFit style={styles.balanceAmount}>
+            <Text style={styles.balanceCurrency}>{totalBalance<0?'−$':'$'}</Text>
             {formatArs(totalBalance).replace('$', '')}
           </Text>
         </View>
+
+        <Pressable accessibilityRole="button" style={styles.importRow}
+          onPress={()=>navigation.navigate('ReportImport')}>
+          <Icon name="file-upload" size={21} color={colors.primary}/>
+          <Text style={styles.importTitle}>Importar CSV de Mercado Pago</Text>
+          <Icon name="chevron-right" size={19} color={colors.textSecondary}/>
+        </Pressable>
 
         {/* Info Cards Row */}
         <ScrollView
@@ -386,7 +397,7 @@ export function FinanceScreen() {
                 </Animated.View>
                 <Animated.View style={[styles.infoCardInner, styles.infoCardInnerBack, backAnimatedStyle]}>
                   <View style={styles.infoCardTopRow}>
-                    <View style={[styles.infoCardIconWrap, {backgroundColor: 'rgba(34, 197, 94, 0.15)'}]}>
+                    <View style={[styles.infoCardIconWrap, {backgroundColor: colors.successGreenLight}]}>
                       <Icon name="account-balance-wallet" size={16} color={colors.successGreen} />
                     </View>
                     <Pressable
@@ -398,7 +409,7 @@ export function FinanceScreen() {
                   </View>
                   <Text style={[styles.infoCardLabel, {color: colors.successGreen}]}>Post pagos</Text>
                   <Text style={[styles.infoCardValue, {color: colors.successGreen}]}>
-                    {formatArs(postPendingBalance)}
+                    {postPendingBalance<0?'−':''}{formatArs(postPendingBalance)}
                   </Text>
                 </Animated.View>
               </Pressable>
@@ -408,7 +419,7 @@ export function FinanceScreen() {
           {/* Monthly Expenses Card */}
           {monthlyExpenses > 0 && (
             <View style={[styles.infoCard, styles.infoCardExpense]}>
-              <View style={[styles.infoCardIconWrap, {backgroundColor: 'rgba(239, 68, 68, 0.15)'}]}>
+              <View style={[styles.infoCardIconWrap, {backgroundColor: colors.dangerRedLight}]}>
                 <Icon name="trending-down" size={16} color={colors.dangerRed} />
               </View>
               <Text style={styles.infoCardLabel}>Gastos este mes</Text>
@@ -438,7 +449,7 @@ export function FinanceScreen() {
                 </Pressable>
               </View>
             </View>
-            <View style={{alignItems: 'flex-end'}}>
+            <View style={styles.trendTotal}>
               <Text style={styles.trendAmount}>
                 -{formatArs(trendData.total)}
               </Text>
@@ -458,17 +469,10 @@ export function FinanceScreen() {
             }
             return (
               <View style={[styles.chartContainer, {height: CHART_HEIGHT}]}>
-                {days.map((val, i) => (
-                  <View
-                    key={i}
-                    style={[
-                      styles.chartBar,
-                      {
-                        height: val > 0 ? Math.max((val / maxVal) * CHART_HEIGHT, 3) : 0,
-                      },
-                    ]}
-                  />
-                ))}
+                {days.map((amount, index) => {
+                  const height = amount > 0 ? Math.max((amount / maxVal) * CHART_HEIGHT, 3) : 0;
+                  return <View key={index} style={[styles.chartBar, {height}]} />;
+                })}
               </View>
             );
           })()}
@@ -649,7 +653,7 @@ export function FinanceScreen() {
           onPress={() => navigation.navigate('FinanceSettings')}>
           <Icon name="settings" size={22} color={colors.primary} />
         </Pressable>
-        <View style={{flex: 1}}>
+        <View style={styles.mainAction}>
           <Button
             title="Agregar Transacción"
             onPress={() => navigation.navigate('AddTransaction')}
@@ -663,6 +667,8 @@ export function FinanceScreen() {
 }
 
 const styles = StyleSheet.create({
+  mainAction: {flex: 1},
+  trendTotal: {alignItems:'flex-end'},
   container: {
     flex: 1,
     backgroundColor: colors.backgroundDark,
@@ -675,6 +681,8 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   headerLeft: {
+    flex: 1,
+    paddingRight: 8,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 16,
@@ -688,6 +696,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   title: {
+    flexShrink:1,
     ...typography.h2,
     color: colors.textPrimary,
   },
@@ -723,6 +732,9 @@ const styles = StyleSheet.create({
     color: colors.primary,
   },
 
+  importRow:{flexDirection:'row',alignItems:'center',gap:12,padding:16,marginHorizontal:20,
+    marginBottom:16,backgroundColor:colors.primaryLight,borderRadius:18},
+  importTitle:{flex:1,fontFamily:fontFamily.semiBold,fontSize:15,color:colors.primary},
   // Balance Hero
   balanceSection: {
     alignItems: 'center',

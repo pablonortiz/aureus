@@ -35,7 +35,7 @@
             android:id="@+id/widget_item_title"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:textColor="#f1f5f9"
+            android:textColor="#f5f5fc"
             android:textSize="13sp"
             android:maxLines="1"
             android:ellipsize="end" />

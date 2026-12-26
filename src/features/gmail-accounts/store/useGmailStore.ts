@@ -1,4 +1,6 @@
 import {create} from 'zustand';
+import type {Transaction} from '@op-engineering/op-sqlite';
+import {gmailPrefix} from '../utils/accountSearch';
 import {getDatabase} from '../../../core/database';
 import type {
   AccountPlatform,
@@ -19,7 +21,8 @@ interface GmailState {
   loadAccounts: () => Promise<void>;
   loadPlatforms: () => Promise<void>;
   loadPlatformUsage: () => Promise<void>;
-  addAccount: (emailPrefix: string) => Promise<void>;
+  addAccount: (emailPrefix: string, label?: string) => Promise<void>;
+  setAccountLabel: (accountId: number, label: string) => Promise<void>;
   deleteAccount: (id: number) => Promise<void>;
   addPlatformToAll: (name: string) => Promise<void>;
   addPlatformToAccount: (gmailId: number, name: string) => Promise<void>;
@@ -28,10 +31,7 @@ interface GmailState {
     platformId: number,
     status: PlatformStatus,
   ) => Promise<void>;
-  removePlatformFromAccount: (
-    gmailId: number,
-    platformId: number,
-  ) => Promise<void>;
+  removePlatformFromAccount: (gmailId: number, platformId: number) => Promise<void>;
   deletePlatform: (platformId: number) => Promise<void>;
 }
 
@@ -60,9 +60,7 @@ function toAccountPlatform(row: DatabaseRow): AccountPlatform {
   };
 }
 
-function groupPlatformsByAccount(
-  rows: DatabaseRow[],
-): Map<number, AccountPlatform[]> {
+function groupPlatformsByAccount(rows: DatabaseRow[]): Map<number, AccountPlatform[]> {
   const byAccount = new Map<number, AccountPlatform[]>();
   for (const row of rows) {
     const gmailId = row.gmail_id as number;
@@ -104,6 +102,7 @@ function buildAccount(
   return {
     id: row.id as number,
     email_prefix: row.email_prefix as string,
+    label: (row.label as string) || '',
     created_at: row.created_at as string,
     updated_at: row.updated_at as string,
     platforms: sortByStatus(platforms),
@@ -131,10 +130,24 @@ function toPlatformUsage(row: DatabaseRow): PlatformUsage {
 async function ensurePlatform(name: string): Promise<number> {
   const db = getDatabase();
   await db.execute('INSERT OR IGNORE INTO platforms (name) VALUES (?)', [name]);
-  const result = await db.execute('SELECT id FROM platforms WHERE name = ?', [
-    name,
-  ]);
+  const result = await db.execute('SELECT id FROM platforms WHERE name = ?', [name]);
   return result.rows[0].id as number;
+}
+
+async function saveLabel(
+  connection: Pick<Transaction, 'execute'>,
+  accountId: number,
+  label: string,
+) {
+  const key = `gmail_label_${accountId}`;
+  if (!label.trim()) {
+    await connection.execute('DELETE FROM app_settings WHERE key = ?', [key]);
+    return;
+  }
+  await connection.execute('INSERT OR REPLACE INTO app_settings(key, value) VALUES (?, ?)', [
+    key,
+    label.trim(),
+  ]);
 }
 
 export const useGmailStore = create<GmailState>((set, get) => ({
@@ -147,16 +160,16 @@ export const useGmailStore = create<GmailState>((set, get) => ({
     set({loading: true});
     const db = getDatabase();
     const accountRows = await db.execute(
-      'SELECT * FROM gmail_accounts ORDER BY created_at DESC',
+      `SELECT gmail.*, settings.value AS label FROM gmail_accounts gmail
+       LEFT JOIN app_settings settings ON settings.key = 'gmail_label_' || gmail.id
+       ORDER BY gmail.created_at DESC, gmail.id DESC`,
     );
     const statusRows = await db.execute(ACCOUNT_PLATFORMS_QUERY);
     const platformsByAccount = groupPlatformsByAccount(statusRows.rows);
 
     const accounts: GmailAccountWithPlatforms[] = [];
     for (const row of accountRows.rows) {
-      accounts.push(
-        buildAccount(row, platformsByAccount.get(row.id as number) || []),
-      );
+      accounts.push(buildAccount(row, platformsByAccount.get(row.id as number) || []));
     }
 
     set({accounts, loading: false});
@@ -186,49 +199,45 @@ export const useGmailStore = create<GmailState>((set, get) => ({
     set({platformUsage});
   },
 
-  addAccount: async (emailPrefix: string) => {
-    const db = getDatabase();
-    const prefix = emailPrefix.toLowerCase().trim();
-    await db.execute('INSERT INTO gmail_accounts (email_prefix) VALUES (?)', [
-      prefix,
-    ]);
-
-    const newAccount = await db.execute(
-      'SELECT id FROM gmail_accounts WHERE email_prefix = ?',
-      [prefix],
-    );
-    const accountId = newAccount.rows[0].id;
-
-    // A new account starts with the whole catalog pending
-    const platforms = await db.execute('SELECT id FROM platforms');
-    for (const row of platforms.rows) {
-      await db.execute(
-        "INSERT OR IGNORE INTO gmail_platform_status (gmail_id, platform_id, status) VALUES (?, ?, 'pending')",
-        [accountId, row.id],
+  addAccount: async (emailPrefix, label = '') => {
+    const prefix = gmailPrefix(emailPrefix);
+    if (!prefix) throw new Error('Dirección de Gmail inválida');
+    await getDatabase().transaction(async transaction => {
+      const result = await transaction.execute(
+        'INSERT INTO gmail_accounts (email_prefix) VALUES (?)',
+        [prefix],
       );
-    }
-
+      if (!result.insertId) throw new Error('No se pudo agregar la cuenta');
+      if (label) await saveLabel(transaction, result.insertId, label);
+      await transaction.execute(
+        `INSERT INTO gmail_platform_status (gmail_id, platform_id, status)
+         SELECT ?, id, 'pending' FROM platforms`,
+        [result.insertId],
+      );
+    });
     await get().loadAccounts();
   },
 
-  deleteAccount: async (id: number) => {
-    const db = getDatabase();
-    await db.execute('DELETE FROM gmail_accounts WHERE id = ?', [id]);
+  setAccountLabel: async (accountId, label) => {
+    await saveLabel(getDatabase(), accountId, label);
     await get().loadAccounts();
   },
 
-  addPlatformToAll: async (name: string) => {
-    const db = getDatabase();
+  deleteAccount: async accountId => {
+    await getDatabase().transaction(async transaction => {
+      await saveLabel(transaction, accountId, '');
+      await transaction.execute('DELETE FROM gmail_accounts WHERE id = ?', [accountId]);
+    });
+    await get().loadAccounts();
+  },
+
+  addPlatformToAll: async name => {
     const platformId = await ensurePlatform(name.trim());
-
-    const accounts = await db.execute('SELECT id FROM gmail_accounts');
-    for (const row of accounts.rows) {
-      await db.execute(
-        "INSERT OR IGNORE INTO gmail_platform_status (gmail_id, platform_id, status) VALUES (?, ?, 'pending')",
-        [row.id, platformId],
-      );
-    }
-
+    await getDatabase().execute(
+      `INSERT OR IGNORE INTO gmail_platform_status (gmail_id, platform_id, status)
+       SELECT id, ?, 'pending' FROM gmail_accounts`,
+      [platformId],
+    );
     await get().loadPlatforms();
     await get().loadAccounts();
   },
@@ -245,11 +254,7 @@ export const useGmailStore = create<GmailState>((set, get) => ({
     await get().loadAccounts();
   },
 
-  setPlatformStatus: async (
-    gmailId: number,
-    platformId: number,
-    status: PlatformStatus,
-  ) => {
+  setPlatformStatus: async (gmailId: number, platformId: number, status: PlatformStatus) => {
     const db = getDatabase();
     await db.execute(
       `UPDATE gmail_platform_status
