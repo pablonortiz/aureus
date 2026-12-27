@@ -15,6 +15,7 @@ const {GalleryPicker, VaultImport} = NativeModules;
 
 const VAULT_DIR = `${DocumentDirectoryPath}/vault`;
 const THUMBNAILS_DIR = `${VAULT_DIR}/.thumbnails`;
+let lastThumbnail = Promise.resolve<string | null>(null);
 
 export interface PickedFile {
   filename: string;
@@ -119,7 +120,14 @@ export const vaultService = {
     return `file://${THUMBNAILS_DIR}/${filename}.jpg`;
   },
 
-  async generateThumbnail(filename: string): Promise<string | null> {
+  async generateThumbnail(filename: string, signal?: AbortSignal): Promise<string | null> {
+    if (Platform.OS === 'android') {
+      // Wait before crossing the bridge so scrolled-away cells can cancel their decode.
+      lastThumbnail = lastThumbnail
+        .then(() => (signal?.aborted ? null : VaultImport.generateThumbnail(filename)))
+        .catch(() => null);
+      return lastThumbnail;
+    }
     try {
       await this.initVault();
       const vaultPath = `${VAULT_DIR}/${filename}`;

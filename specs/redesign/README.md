@@ -1,6 +1,8 @@
-# Aureus 2.0 · Eclipse
+# Aureus 2.0.3 · Eclipse
 
-Guía de actualización para Android ARM64. El paquete de la app es `com.aureus` y el código de versión es `20000`. Descargá `app-release.apk` desde [la publicación oficial](https://github.com/pablonortiz/aureus/releases/tag/v2.0.0).
+Guía de actualización para Android ARM64. El paquete de la app es `com.aureus` y el código de versión es `20003`. Descargá `app-release.apk` desde [la publicación oficial](https://github.com/pablonortiz/aureus/releases/tag/v2.0.3).
+
+La versión 2.0.3 corrige un cierre al recorrer la grilla de videos. Si Android no puede generar una miniatura, vas a ver un ícono de video y podés seguir navegando. El archivo original se conserva. Si ya usás la versión 2.0, instalá el APK encima de la app actual. Esta corrección no cambia el PIN ni requiere migrar la base de datos.
 
 ## Novedades
 

@@ -1,4 +1,4 @@
-import React, {useRef, useState} from 'react';
+import React, {useEffect, useState} from 'react';
 import {Image, StyleSheet, Text, View} from 'react-native';
 import Feather from 'react-native-vector-icons/Feather';
 import {colors, fontFamily} from '../../../core/theme';
@@ -7,25 +7,22 @@ import {vaultService} from '../services/vaultService';
 
 export function MediaPreview({file}: {file: GalleryMedia}) {
   const video = file.media_type === 'video';
-  const attempt = useRef(false);
-  const [revision, setRevision] = useState(0);
-  const [failed, setFailed] = useState(false);
+  const [phase, setPhase] = useState<'initial' | 'generating' | 'retry' | 'failed'>('initial');
   const uri = video
     ? vaultService.getThumbnailUri(file.filename)
     : vaultService.getFileUri(file.vault_path);
 
-  const onError = async () => {
-    if (video && !attempt.current) {
-      attempt.current = true;
-      if (await vaultService.generateThumbnail(file.filename)) {
-        setRevision(1);
-        return;
-      }
-    }
-    setFailed(true);
-  };
+  useEffect(() => {
+    if (phase !== 'generating') return;
+    const controller = new AbortController();
+    vaultService.generateThumbnail(file.filename, controller.signal).then(path => {
+      if (!controller.signal.aborted) setPhase(path ? 'retry' : 'failed');
+    });
+    return () => controller.abort();
+  }, [file.filename, phase]);
 
-  if (failed)
+  if (phase === 'generating') return null;
+  if (phase === 'failed')
     return (
       <View style={styles.missing}>
         <Feather name={video ? 'video' : 'image'} size={23} color={colors.textSecondary} />
@@ -34,11 +31,10 @@ export function MediaPreview({file}: {file: GalleryMedia}) {
     );
   return (
     <Image
-      key={revision}
       source={{uri}}
       style={styles.image}
       resizeMode="cover"
-      onError={onError}
+      onError={() => setPhase(video && phase === 'initial' ? 'generating' : 'failed')}
     />
   );
 }

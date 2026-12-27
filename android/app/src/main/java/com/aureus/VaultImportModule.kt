@@ -12,11 +12,13 @@ import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
 import com.facebook.react.bridge.ReadableArray
 import java.io.File
+import java.util.concurrent.Executors
 
 class VaultImportModule(reactContext: ReactApplicationContext) :
     ReactContextBaseJavaModule(reactContext) {
 
     private var deletePromise: Promise? = null
+    private val thumbnails = Executors.newSingleThreadExecutor()
 
     companion object {
         const val DELETE_REQUEST_CODE = 9002
@@ -39,6 +41,19 @@ class VaultImportModule(reactContext: ReactApplicationContext) :
     }
 
     override fun getName(): String = "VaultImport"
+
+    @ReactMethod
+    fun generateThumbnail(filename: String, promise: Promise) {
+        thumbnails.execute {
+            val vault = File(reactApplicationContext.filesDir, "vault")
+            promise.resolve(VaultThumbnail.create(vault, filename))
+        }
+    }
+
+    override fun invalidate() {
+        thumbnails.shutdown()
+        super.invalidate()
+    }
 
     @ReactMethod
     fun exportToDownloads(sourcePath: String, fileName: String, promise: Promise) {

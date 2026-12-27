@@ -42,6 +42,9 @@ export function AlbumGrid({query, onOpen, onOptions, onNew}: AlbumGridProps) {
     <FlatList
       data={albums}
       numColumns={2}
+      windowSize={5}
+      initialNumToRender={4}
+      maxToRenderPerBatch={3}
       keyExtractor={album => String(album.id)}
       contentContainerStyle={[styles.content, {paddingBottom: insets.bottom + 20}]}
       columnWrapperStyle={styles.row}

@@ -7,7 +7,7 @@
 
 Personal Android app. Eclipse opens on Accounts, with Clipboard, Calculator and More in the bottom bar. Personal records live in SQLite and app-private storage. Some tools use external services.
 
-**Before upgrading an existing install**, read the [Eclipse upgrade and backup guide (Spanish)](specs/redesign/README.md). Keep the existing installation and its data. Download the [Android APK](https://github.com/pablonortiz/aureus/releases/tag/v2.0.0) from GitHub Releases.
+**Before upgrading an existing install**, read the [Eclipse upgrade and backup guide (Spanish)](specs/redesign/README.md). Keep the existing installation and its data. Download the [Android APK](https://github.com/pablonortiz/aureus/releases/tag/v2.0.3) from GitHub Releases.
 
 ## Stack
 

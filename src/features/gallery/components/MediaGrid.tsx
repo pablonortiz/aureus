@@ -63,6 +63,9 @@ export function MediaGrid() {
       <FlatList
         ref={drag.list}
         data={rows}
+        windowSize={5}
+        initialNumToRender={6}
+        maxToRenderPerBatch={3}
         keyExtractor={row => row.key}
         style={styles.grid}
         contentContainerStyle={{paddingBottom: insets.bottom + (selectionMode ? 134 : 24)}}
